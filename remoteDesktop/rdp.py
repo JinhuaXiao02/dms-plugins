@@ -4,9 +4,11 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 UNIT = "app-io.lamco.rdp-server.service"
 SOCKET = UNIT.removesuffix(".service") + ".socket"
+MANAGER = ("io.lamco.RdpServer", "/io/lamco/RdpServer", "io.lamco.RdpServer.Manager")
 
 
 def run(*cmd, timeout=4):
@@ -33,6 +35,35 @@ def addresses(host, port):
     return sorted(entries, key=lambda e: e["label"] != "Tailscale")
 
 
+def connections():
+    # Keep peer addresses and usernames out of the shell, logs and command line.
+    result = json.loads(run("busctl", "--user", "--auto-start=no", "--json=short",
+                            "call", *MANAGER, "GetConnections"))
+    if result.get("type") != "a(ssst)":
+        raise ValueError("Lamco 连接列表格式异常")
+    return [row[0] for row in result["data"][0]]
+
+
+def disconnect(expected):
+    # A stale button must never disconnect a replacement client. Lamco 1.4.6
+    # accepts only one active session. Don't guess if the list is ambiguous.
+    if not expected or connections() != [expected]:
+        return dict(status(), error="远程连接已变化，未断开任何新连接")
+    reply = run("busctl", "--user", "--auto-start=no", "call", *MANAGER,
+                "DisconnectClient", "ss", expected, "Disconnected by desktop user")
+    if reply != "b true":
+        return dict(status(), error="Lamco 未接受断开请求")
+    # The reply only confirms queueing, not that the client is gone.
+    for _ in range(16):
+        time.sleep(0.15)
+        if expected not in connections():
+            after = status()
+            if after["clients"] > 0:
+                after["warning"] = "原连接已断开，检测到新连接"
+            return after
+    return dict(status(), error="尚未确认连接已断开，请检查当前状态")
+
+
 def status():
     fields = "Id,LoadState,UnitFileState,ActiveState,MainPID"
     props = run("systemctl", "--user", "show", "-p", fields, UNIT, SOCKET)
@@ -48,18 +79,28 @@ def status():
     result = dict(available=loaded, running=running, socket=socket, listening=False,
                   autostart=service.get("UnitFileState") == "enabled",
                   pending=active in ("activating", "deactivating", "reloading"),
-                  failed=active == "failed", clients=-1, endpoints=[], listen="")
+                  failed=active == "failed", clients=-1, connection="", endpoints=[], listen="")
     if not running:
         return result
     # Never let a read-only probe start the server via D-Bus activation.
     try:
         data = run("busctl", "--user", "--auto-start=no", "get-property",
-                   "io.lamco.RdpServer", "/io/lamco/RdpServer",
-                   "io.lamco.RdpServer.Manager", "ActiveConnections", "ListenAddress")
+                   *MANAGER, "ActiveConnections", "ListenAddress")
         count, addr = data.splitlines()
         result.update(clients=int(count.split()[1]), listen=json.loads(addr[2:]))
     except (OSError, RuntimeError, ValueError, IndexError, subprocess.TimeoutExpired):
         pass
+    if result["clients"] > 0:
+        try:
+            ids = connections()
+            if len(ids) == 1:
+                result["connection"] = ids[0]
+            elif not ids:
+                result["clients"] = 0
+            else:
+                result["warning"] = "存在多个连接，无法确定当前会话"
+        except (OSError, RuntimeError, ValueError, TypeError, IndexError, KeyError, subprocess.TimeoutExpired):
+            result["warning"] = "无法读取 Lamco 连接标识"
     pid = int(service.get("MainPID", 0))
     try:
         rows = run("ss", "-Hlnpt").splitlines()
@@ -73,7 +114,9 @@ def status():
     return result
 
 
-def dispatch(action):
+def dispatch(action, expected=None):
+    if action == "disconnect":
+        return disconnect(expected)
     before = status()
     if action == "status":
         return before
@@ -97,6 +140,6 @@ def dispatch(action):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(dispatch(sys.argv[1]), ensure_ascii=False))
-    except (OSError, RuntimeError, ValueError, IndexError, subprocess.TimeoutExpired) as exc:
+        print(json.dumps(dispatch(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None), ensure_ascii=False))
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False))

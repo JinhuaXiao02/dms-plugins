@@ -1,8 +1,28 @@
 import QtQuick
 import qs.Modules.Plugins
+import "ui"
 
 PluginComponent {
     id: root
+    pluginId: "remoteDesktop"
+    readonly property bool showDisconnect: RdpService.sharing
+    Component.onCompleted: setVisibilityOverride(showDisconnect)
+    onShowDisconnectChanged: setVisibilityOverride(showDisconnect)
+    horizontalBarPill: disconnectPill
+    verticalBarPill: disconnectPill
+
+    Component {
+        id: disconnectPill
+        StopSharingButton {
+            vertical: root.isVertical
+            thickness: root.widgetThickness
+            clients: RdpService.state.clients ?? 0
+            connectionId: RdpService.state.connection ?? ""
+            busy: RdpService.busy
+            onStopRequested: expected => RdpService.disconnectCurrent(expected)
+        }
+    }
+
     ccWidgetIcon: "desktop_windows"
     ccWidgetPrimaryText: "远程桌面"
     ccWidgetSecondaryText: RdpService.summary

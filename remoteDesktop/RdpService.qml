@@ -11,11 +11,13 @@ Singleton {
     property string problem: ""
     property string operation: ""
     property string queued: ""
+    property string queuedConnection: ""
     property int visiblePanels: 0
     readonly property bool watching: visiblePanels > 0 || PopoutService.islandControlCenterOpen || (PopoutService.controlCenterPopout?.shouldBeVisible ?? false)
     readonly property bool busy: (operation !== "" && operation !== "status") || queued !== "" || !!state.pending
     readonly property bool available: !!state.available
     readonly property bool running: !!state.running
+    readonly property bool sharing: running && state.clients > 0
     readonly property bool confirming: confirmation.running
     readonly property string summary: {
         if (busy) return "正在切换…";
@@ -30,15 +32,31 @@ Singleton {
         return state.clients > 0 ? state.clients + " 个连接" : "已开启";
     }
 
-    function request(action) {
+    function disconnectCurrent(expected) {
+        if (!sharing || busy) return;
+        if (!expected || expected !== state.connection) {
+            ToastService.showWarning("未断开远程连接", problem || "连接已变化，请重试");
+            request("status");
+            return;
+        }
+        confirmation.stop();
+        request("disconnect", expected);
+    }
+
+    function request(action, expected = "") {
         if (worker.running || operation) {
-            if (action !== "status" && operation === "status") queued = action;
+            if (action !== "status" && operation === "status") {
+                queued = action;
+                queuedConnection = expected;
+            } else if (action === "status" && !queued) queued = "status";
             return;
         }
         const dir = PluginService.getPluginPath("remoteDesktop");
         if (!dir) return;
         operation = action;
-        worker.command = ["python3", "-I", dir + "/rdp.py", action];
+        const args = ["python3", "-I", dir + "/rdp.py", action];
+        if (action === "disconnect") args.push(expected);
+        worker.command = args;
         worker.running = true;
     }
 
@@ -63,14 +81,20 @@ Singleton {
         if (result.confirm) {
             confirmation.restart();
             ToastService.showWarning("关闭可能中断远程连接", "请在 8 秒内再次点击确认");
+        } else if (action === "disconnect") {
+            if (result.error) ToastService.showError("未能断开远程连接", result.error);
+            else if (result.warning) ToastService.showWarning("远程桌面", result.warning);
+            else ToastService.showInfo("已断开当前连接", "远程桌面仍允许新连接");
         } else if (action !== "status") {
             if (problem) ToastService.showError("远程桌面", problem);
             else ToastService.showInfo("远程桌面", action === "enable" || action === "disable"
                 ? (state.autostart ? "已开启登录自启" : "已取消登录自启") : (running ? "服务已启动" : "服务已停止"));
         }
         const next = queued;
+        const expected = queuedConnection;
         queued = "";
-        if (next) Qt.callLater(() => root.request(next));
+        queuedConnection = "";
+        if (next) Qt.callLater(() => root.request(next, expected));
         else if (action !== "status") settle.restart();
     }
 
@@ -88,11 +112,34 @@ Singleton {
         interval: 800
         onTriggered: root.request("status")
     }
+    // Signals are hints only. Re-read the server's actual count after bursts
+    // and on owner changes. Never activate Lamco just to show the indicator.
+    Process {
+        id: monitor
+        running: true
+        command: ["gdbus", "monitor", "--session", "--dest", "io.lamco.RdpServer",
+                  "--object-path", "/io/lamco/RdpServer"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.includes("ClientConnected") || line.includes("ClientDisconnected")
+                    || line.includes("ServerStateChanged") || line.includes("ActiveConnections")
+                    || line.includes("io.lamco.RdpServer is ") || line.includes("io.lamco.RdpServer does "))
+                    refresh.restart();
+            }
+        }
+    }
     Timer {
-        interval: 4000
-        running: root.watching
-        repeat: true
+        id: refresh
+        interval: 120
         onTriggered: root.request("status")
+    }
+    Timer {
+        interval: root.watching || root.sharing || !monitor.running ? 4000 : 20000
+        running: true
+        repeat: true
+        onTriggered: {
+            if (!root.operation) root.request("status");
+        }
     }
     Process {
         id: worker
