@@ -2,8 +2,6 @@
 
 独立社区项目，面向 Niri 和 DMS。与上游官方及其他同名项目无隶属关系。详见[第三方来源及许可范围](NOTICE.md)。
 
-原仓库地址为 JinhuaXiao02/dms-plugins。升级主项目后运行 `./niriflow migrate` 可备份并迁移旧的插件锁文件、Git 工作目录和来源记录。插件 ID 保持不变。
-
 本仓库维护两个独立的 Dux Modular Shell 插件，使用 DMS 的多插件仓库布局。适用于 DMS 2.2 系列。
 
 | 插件 | 入口 | 说明 |
@@ -11,18 +9,17 @@
 | [显示器切换](displayOutput) | 顶栏 | 在 Niri 或 Hyprland 中切换显示输出，调整布局、刷新率、缩放和亮度 |
 | [远程桌面](remoteDesktop) | 顶栏、控制中心 | 有连接时一键断开当前会话，独立管理 Lamco 服务和自启 |
 
-## 安装与迁移
+## 安装
 
-使用 [NiriFlow](https://github.com/JinhuaXiao02/niriflow) 时，完整安装和仅配置安装都会部署两个插件。旧版用户可在主项目目录中单独迁移，保留桌面配置、插件偏好和服务状态。
+[NiriFlow](https://github.com/JinhuaXiao02/niriflow) 完整安装和仅配置安装都会部署两个插件。只需要插件时，在 NiriFlow 主项目目录中运行：
 
 ```bash
-git pull --ff-only
 ./install.sh --plugins-only
 ```
 
-未使用主项目时，也可在空目录克隆主项目，仅执行 `./install.sh --plugins-only`。此操作使用主项目的 `plugins.lock.json` 指定的版本，备份并替换这两个插件，保留其他插件。已自行修改插件源码时请先保存改动。加载后可在 DMS 设置中启用插件，再将组件添加到顶栏或控制中心。
+安装器按主项目的 `plugins.lock.json` 选择版本，先备份再部署，保留其他插件、个人偏好和服务状态。请先保存对插件源码的本地修改。
 
-使用过旧版远程桌面插件的设备，请在 DMS 顶栏编辑器中把「远程桌面」放在启动器旁，重新加载 DMS。空闲时该位置自动隐藏。插件单独升级不会改写已有顶栏布局。详见[断开连接及自动重连](remoteDesktop/README.md)。
+在 DMS 设置中启用插件，再将组件添加到顶栏或控制中心。顶栏的「远程桌面」按钮仅在有连接时显示。详见[断开连接及自动重连](remoteDesktop/README.md)。
 
 ## 更新
 
