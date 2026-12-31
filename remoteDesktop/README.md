@@ -26,6 +26,12 @@
 2. 在控制中心关闭服务。仅将上一步自己构建的目录传给 `tools/use-lamco-disconnect.sh 构建目录`。脚本配置当前用户的 systemd 覆盖项，保留发行版软件包。然后手动打开服务。
 3. 恢复原版执行 `~/.local/bin/lamco-rdp-rollback`。如果有连接，先断开再执行。发行版版本号变化时，启动器会优先使用发行版程序，应重新检查主动断开的行为。
 
+## 远程连接与自动勿扰
+
+启用 DMS 的屏幕共享自动勿扰后，DMS 按 Niri 的实际采集状态决定是否静音。Lamco 的监听端口可以一直开启。NiriFlow 的本地修正版仅在 RDP 客户端接收画面时启动 Niri 的连续采集，最后一条画面流结束后释放采集。Fedora 45 测试中，DMS 在最后一次共享结束约 5 秒后恢复通知。其他应用仍在共享时，DMS 可以继续保持勿扰。手动开启的勿扰及其定时设置由 DMS 管理。
+
+如果断开后仍然静音，可在被控端运行 `niri msg -j casts` 查看仍在采集的程序，再用 `dms ipc call notifications getDoNotDisturb` 查看勿扰状态。单独更新插件不会替换正在运行的 Lamco 进程。
+
 ## Niri 锁屏与显示器重连
 
 在 Niri 下，服务端使用内嵌的 `ext-image-copy-capture` 采集显示器。物理输出消失时，原 Wayland 采集对象会失效。即使客户端仍然连着，旧画面也不能代表当前桌面。

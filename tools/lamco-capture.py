@@ -50,7 +50,9 @@ edit(module, '                                self.state.ext_capture.start_captu
                                     let generation = recovery::invalidate(node_id);
                                     tracing::info!(node_id, %name, generation, "DMS capture: tracking connector");
                                     self.state.ext_capture.bindings.insert(node_id,
-                                        recovery::Binding { name, cursor: paint_cursors, global: output_global_name, generation, removed: false });
+                                        recovery::Binding { name, cursor: paint_cursors, global: output_global_name, generation, removed: false, parked: true });
+                                    // Defer even the first capture until a display stream exists.
+                                    continue;
                                 }
                                 self.state.ext_capture.start_capture(''')
 edit(module, 'CaptureCommand::StopCapture { node_id } => {', '''CaptureCommand::StopCapture { node_id } => {
@@ -65,9 +67,22 @@ edit(module, '    /// Check if the ext-image-copy-capture protocol is available.
     // on a new authenticated connection. Never substitute the laptop panel.
     fn recover_outputs(&mut self) {
         let ext = &mut self.state.ext_capture;
+        if ext.bindings.is_empty() { return; }
+        if !recovery::watching() {
+            // Park only sessions that WE are releasing. If the compositor
+            // stopped a live stream, a new client cannot undo that decision.
+            let active: Vec<_> = ext.bindings.keys().copied()
+                .filter(|node| ext.captures.contains_key(node)).collect();
+            for node in active {
+                ext.stop_capture(node);
+                if let Some(b) = ext.bindings.get_mut(&node) { b.parked = true; }
+                tracing::info!(node, "DMS capture: released idle stream");
+            }
+            return;
+        }
         let pending: Vec<_> = ext.bindings.iter().filter_map(|(&node, b)| {
             let generation = recovery::generation(node);
-            (generation != b.generation).then(|| (node, b.clone(), generation))
+            (b.parked || generation != b.generation).then(|| (node, b.clone(), generation))
         }).collect();
         for (node, mut b, generation) in pending {
             let live = ext.captures.contains_key(&node);
@@ -81,6 +96,7 @@ edit(module, '    /// Check if the ext-image-copy-capture protocol is available.
             b.global = id;
             b.generation = generation;
             b.removed = false;
+            b.parked = false;
             tracing::info!(node, name = %b.name, id, generation, "DMS capture: binding fresh stream");
             ext.start_capture(&self.queue_handle, output, id, node, b.cursor);
             ext.bindings.insert(node, b);
@@ -129,6 +145,10 @@ edit(inp, 'if !session_handle_clone.is_session_valid() {',
 edit(server/'mod.rs', 'let can_unlock = config.server.unlock_on_sign_in', '''let can_unlock = std::env::var_os("NIRI_SOCKET").is_none()
             && config.server.unlock_on_sign_in''')
 display = server / 'display_handler.rs'
+edit(display, 'struct DisplayUpdatesStream {',
+     f'struct DisplayUpdatesStream {{\n    _viewer: {recover}::Viewer,')
+edit(display, '        Self { receiver }',
+     f'        Self {{ receiver, _viewer: {recover}::viewer() }}')
 edit(display, 'let mut cached_frame: Option<crate::pipewire::VideoFrame> = None;', '''use xdg_desktop_portal_generic::wayland::recovery;
         let current = |f: &VideoFrame| f.capture_generation == recovery::generation(f.monitor_index);
         let mut last_generation = 0;

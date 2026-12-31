@@ -62,5 +62,6 @@ cargo build --frozen --release --bin lamco-rdp-server --no-default-features \
     --features "pam-auth,h264,vaapi,nvenc,vulkan-video,opus-libopus,wayland,libei,wl-clipboard,portal-generic,metrics-server"
 target/release/lamco-rdp-server --version
 grep -aFq 'DMS capture: fresh frame sent' target/release/lamco-rdp-server
+grep -aFq 'DMS capture: released idle stream' target/release/lamco-rdp-server
 grep -aFq 'Desktop disconnect: Deactivate All queued' target/release/lamco-rdp-server
 echo "Built: $work/target/release/lamco-rdp-server"
