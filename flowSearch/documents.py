@@ -126,6 +126,7 @@ def engine(key, url):
 
 LAUNCHER = {
     "commands": True,
+    "currency": True,
     "fuzzy": "loose",
     "apps": 8,
     "files": 6,
@@ -143,7 +144,7 @@ def option(key, value):
             return int(value)
     if key == "fuzzy" and value in ("off", "balanced", "loose"):
         return value
-    if key == "commands" and str(value).lower() in ("true", "false"):
+    if key in ("currency", "commands") and str(value).lower() in ("true", "false"):
         return str(value).lower() == "true"
     if key == "placeholder" and isinstance(value, str) and 0 < len(value) <= 80:
         return value
@@ -457,41 +458,186 @@ def status():
     return data
 
 
-def find(roots, query, mode, limit, hidden=True):
-    if not roots or not DB.is_file() or not query:
+def in_scope(path, roots, hidden):
+    parts = (path.relative_to(HOME) if path.is_relative_to(HOME) else path).parts
+    return (
+        allowed(path, roots)
+        and not path.is_relative_to(CACHE)
+        and all(safe_name(p) and (hidden or not p.startswith(".")) for p in parts)
+        and path.resolve() == path
+    )
+
+
+def live(roots, hidden, mode, folder=None):
+    """Bounded breadth-first fallback. Never enumerate outside an allowed root."""
+    from collections import deque
+
+    paths = deque([(folder, 0)] if folder else [(Path(p), 0) for p in roots if allowed(Path(p), roots)])
+    seen = set()
+    deadline = time.monotonic() + 0.085
+    budget = 4000
+    while paths and budget > 0 and time.monotonic() < deadline:
+        base, depth = paths.popleft()
+        if base in seen or not in_scope(base, roots, hidden):
+            continue
+        seen.add(base)
+        try:
+            with os.scandir(base) as entries:
+                for entry in entries:
+                    budget -= 1
+                    if budget < 0 or time.monotonic() >= deadline:
+                        return
+                    if (
+                        (not hidden and entry.name.startswith("."))
+                        or not safe_name(entry.name)
+                        or entry.is_symlink()
+                    ):
+                        continue
+                    path = Path(entry.path)
+                    if path == CACHE or not allowed(path, roots):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if not folder and depth < 4:
+                            paths.append((path, depth + 1))
+                        if mode != "f":
+                            yield path, "dir"
+                    elif mode != "d" and entry.is_file(follow_symlinks=False):
+                        yield path, "file"
+        except OSError:
+            continue
+
+
+def path_query(text):
+    return text == "~" or text.startswith(("/", "~/", "./"))
+
+
+def complete(roots, text, mode, limit, hidden):
+    if text == "~":
+        text = "~/"
+    absolute = HOME / text[2:] if text.startswith(("~/", "./")) else Path(text)
+    folder, prefix = (
+        (absolute, "") if text.endswith("/") else (absolute.parent, absolute.name.casefold())
+    )
+    if text.endswith("/."):
+        folder, prefix = absolute, "."
+    if ".." in absolute.parts:
         return []
-    query = query.casefold()
+    result = []
+    if in_scope(folder, roots, hidden):
+        candidates = live(roots, hidden, mode, folder)
+    else:
+        # Outside the chosen scope we may only suggest explicitly configured roots.
+        candidates = (
+            (Path(p), "dir")
+            for p in roots
+            if Path(p).parent == folder
+            and mode != "f"
+            and in_scope(Path(p), roots, hidden)
+            and Path(p).is_dir()
+        )
+    for path, kind in candidates:
+        name = path.name.casefold()
+        if name.startswith(prefix):
+            result.append((path, kind, "", 100 if name == prefix else 80 if kind == "dir" else 70))
+    return sorted(result, key=lambda r: (-r[3], r[0].name.casefold()))[:limit]
+
+
+def score_name(path, term):
+    name = path.name.casefold()
+    if name == term:
+        return 100
+    if name.startswith(term):
+        return 82
+    if term in name:
+        return 65
+    if term in str(path).casefold():
+        return 50
+    return 25
+
+
+def indexed(roots, term, mode, limit, hidden, fuzzy):
+    if not DB.is_file():
+        return []
     with contextlib.closing(sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True)) as db:
         if db.execute("SELECT scope FROM info").fetchone() != (fingerprint(roots, hidden),):
             return []
-        sql = "SELECT path,kind FROM files WHERE "
-        params = []
+        params = {"q": term, "limit": limit * 3}
         if mode == "doc":
+            sql = """SELECT path,kind,substr(body,max(1,instr(body,:q)-26),length(:q)+68)
+                   FROM files WHERE """
             if (
-                len(query) >= 3
+                len(term) >= 3
                 and db.execute("SELECT 1 FROM sqlite_master WHERE name='words'").fetchone()
             ):
-                sql += "rowid IN (SELECT rowid FROM words WHERE words MATCH ?)"
-                query = '"' + query.replace('"', '""') + '"'
+                params["fts"] = '"' + term.replace('"', '""') + '"'
+                sql += "rowid IN (SELECT rowid FROM words WHERE words MATCH :fts)"
             else:
-                sql += "instr(body,?)>0"
+                sql += "instr(body,:q)>0"
+            sql += " ORDER BY length(name),name LIMIT :limit"
         else:
-            sql += "instr(name,?)>0"
-            if mode in ("f", "d"):
-                sql += " AND kind=" + ("'file'" if mode == "f" else "'dir'")
-        params.append(query)
-        sql += " ORDER BY length(name),name LIMIT ?"
-        result = []
-        for name, kind in db.execute(sql, (*params, limit * 3)):
-            path = Path(name)
+            conditions = ["instr(name,:q)>0"]
+            if "/" in term or len(term.split()) > 1:
+                db.create_function("fold", 1, str.casefold)
+                conditions.append("instr(fold(path),:q)>0")
             if (
-                not path.exists()
-                or path.is_symlink()
-                or path.resolve() != path
-                or not allowed(path, roots)
+                fuzzy != "off"
+                and (3 if fuzzy == "balanced" else 2) <= len(term) <= 32
+                and "/" not in term
             ):
+                params["pattern"] = "%" + "%".join(("!" if c in "!%_" else "") + c for c in term) + "%"
+                conditions.append("name LIKE :pattern ESCAPE '!'")
+            sql = "SELECT path,kind,'' FROM files WHERE (" + " OR ".join(conditions) + ")"
+            if mode in ("f", "d"):
+                sql += " AND kind=:kind"
+                params["kind"] = "dir" if mode == "d" else "file"
+            sql += """ ORDER BY name=:q DESC,instr(name,:q)=1 DESC,instr(name,:q)>0 DESC,
+                     length(name),name LIMIT :limit"""
+        result = []
+        for name, kind, snippet in db.execute(sql, params):
+            path = Path(name)
+            if not in_scope(path, roots, hidden) or not path.exists():
                 continue
-            result.append((path, kind))
-            if len(result) == limit:
-                break
-    return result
+            if mode == "doc":
+                if allowed(path, roots) != "content" or not snippet:
+                    continue
+                score = 45
+            else:
+                score = score_name(path, term)
+                if score == 25 and not fuzzy_name(path.name.casefold(), term, fuzzy):
+                    continue
+            result.append((path, kind, snippet, score))
+        return sorted(result, key=lambda row: -row[3])[:limit]
+
+
+def fuzzy_name(name, term, level):
+    if level == "off" or len(term) < (3 if level == "balanced" else 2) or len(term) > 32:
+        return False
+    pos = -1
+    for char in term:
+        nxt = name.find(char, pos + 1)
+        if nxt < 0 or (pos >= 0 and nxt - pos > (4 if level == "balanced" else 10)):
+            return False
+        pos = nxt
+    return True
+
+
+def find(roots, query, mode, limit, hidden=True, fuzzy="loose"):
+    if not roots or not query:
+        return []
+    if mode != "doc" and path_query(query):
+        return complete(roots, query, mode, limit, hidden)
+    term = query.casefold()
+    result = indexed(roots, term, mode, limit, hidden, fuzzy)
+    if mode == "doc" or any(r[3] >= 50 for r in result) or len(term) < 2:
+        return result
+    seen = {r[0] for r in result}
+    for path, kind in live(roots, hidden, mode):
+        if path in seen:
+            continue
+        score = score_name(path, term)
+        if score == 50 and "/" not in term and len(term.split()) < 2:
+            continue
+        if score > 25 or fuzzy_name(path.name.casefold(), term, fuzzy):
+            result.append((path, kind, "", score))
+            seen.add(path)
+    return sorted(result, key=lambda r: (-r[3], len(r[0].name), r[0].name))[:limit]

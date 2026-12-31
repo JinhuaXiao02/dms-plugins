@@ -11,10 +11,14 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
+import shlex
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import documents as docs
 import quick
+import rates
+import binding
 
 MODES = {"f": "f", "d": "d", "doc": "doc", "app": "app", "w": "w", "win": "w"}
 # Also cover common desktop files whose localized name is simply a brand.
@@ -88,7 +92,23 @@ def apps():
                         if v
                     )
                 )
-                result.append((path.stem, name, " ".join(names)))
+                executable = shlex.split(data.get("Exec", ""))
+                extra = " ".join(
+                    [
+                        Path(executable[0]).name if executable else "",
+                        *(
+                            data.get(k, "").replace(";", " ")
+                            for k in (
+                                "Keywords",
+                                "Keywords[zh_CN]",
+                                "Comment",
+                                "Comment[zh_CN]",
+                                "GenericName",
+                            )
+                        ),
+                    ]
+                )
+                result.append((path.stem, name, " ".join(names), extra[:1200]))
             except (ValueError, KeyError, OSError, configparser.Error):
                 continue
     return result
@@ -118,15 +138,51 @@ def romanize(words):
 
 
 def app_index():
+    # Cache only derived desktop entry metadata, never the user's searches.
+    dirs = [
+        os.getenv("XDG_DATA_HOME", str(Path.home() / ".local/share")),
+        *os.getenv("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":"),
+    ]
+    path = docs.CACHE / "apps-v2.json"
+    try:
+        stamps = [
+            [str(p), p.stat().st_mtime_ns]
+            for d in dirs
+            for p in [Path(d) / "applications"]
+            if p.is_dir()
+        ]
+        if path.exists() and 0 <= time.time() - path.stat().st_mtime < 120:
+            cached = json.loads(path.read_text())
+            if cached["dirs"] == stamps:
+                return cached["rows"]
+    except (OSError, ValueError, KeyError, TypeError):
+        stamps = None
     rows = apps()
     names = list(
-        dict.fromkeys(label for _, _, labels in rows for label in labels.split() if HAN.search(label))
+        dict.fromkeys(
+            label for _, _, labels, _ in rows for label in labels.split() if HAN.search(label)
+        )
     )
     py = romanize(names)
-    return [
-        (id_, name, labels.casefold(), tuple(token for x in labels.split() for token in py.get(x, ())))
-        for id_, name, labels in rows
+    result = [
+        (
+            id_,
+            name,
+            labels.casefold(),
+            tuple(token for x in labels.split() for token in py.get(x, ())),
+            extra.casefold(),
+        )
+        for id_, name, labels, extra in rows
     ]
+    if stamps:
+        try:
+            docs.CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode="w", dir=docs.CACHE, delete=False) as out:
+                json.dump({"dirs": stamps, "rows": result}, out, ensure_ascii=False)
+            os.replace(out.name, path)
+        except OSError:
+            pass
+    return result
 
 
 def windows():
@@ -171,9 +227,11 @@ def matches(query, labels, fuzzy="loose"):
 def launchers(text, mode, index, fuzzy="loose"):
     result = []
     if mode in ("app", "all") and text:
-        for id_, name, labels, aliases in index:
+        for id_, name, labels, aliases, *context in index:
             english = " ".join(word for word in labels.split() if not HAN.search(word))
             score = matches(text, (*aliases, *labels.split(), id_.casefold(), labels, english), fuzzy)
+            if context and len(text) >= 2 and all(word in context[0] for word in text.split()):
+                score = max(score, 48)
             if score and (
                 mode == "app" or (text not in name.casefold() and text not in id_.casefold())
             ):
@@ -218,6 +276,15 @@ def query(raw, index, standalone=False):
                 quick.url(data["engines"][head], tail),
             )
         ]
+    pair = rates.parse(text)
+    if pair:
+        if not data["launcher"]["currency"]:
+            return [item("已关闭汇率查询", "在 NiriFlow 搜索设置中启用", "settings", "settings", "")]
+        try:
+            label, detail = rates.quote(pair)
+            return [item(label, detail, "currency_exchange", "copy", label)]
+        except ValueError as error:
+            return [item("无可用汇率", str(error), "cloud_off", "notice", "")]
     value = quick.answer(text)
     if value:
         return [item(value, "计算 / 换算 · 回车复制", "calculate", "copy", value)]
@@ -228,7 +295,9 @@ def query(raw, index, standalone=False):
     prefs = data["launcher"]
     if mode in ("app", "w"):
         return launchers(term, mode, index, prefs["fuzzy"])[:30]
-    if mode != "all" and not any(scope != "exclude" for scope in data["folders"].values()):
+    if (mode != "all" or docs.path_query(text)) and not any(
+        scope != "exclude" for scope in data["folders"].values()
+    ):
         return [
             item(
                 "选择搜索目录",
@@ -243,17 +312,25 @@ def query(raw, index, standalone=False):
             item("选择正文索引目录", "在搜索位置中选择「名称和正文」", "description", "settings", "")
         ]
     res = []
-    if mode == "all":
+    if mode == "all" and not docs.path_query(text):
         if standalone:
             res = launchers(term, "app", index, prefs["fuzzy"]) + launchers(term, "w", index, "off")
         else:
             res = launchers(term, mode, index, prefs["fuzzy"])[:5]
     if data["folders"] and term:
         limit = 3 * prefs["files"] if standalone else (4 if mode == "all" else 20)
-        paths = docs.find(data["folders"], term, mode, limit, data["hidden"])
+        paths = docs.find(
+            data["folders"],
+            tail if mode != "all" else text,
+            mode,
+            limit,
+            data["hidden"],
+            prefs["fuzzy"],
+        )
         if (
             mode == "all"
-            and (not standalone or not paths)
+            and not docs.path_query(text)
+            and (not standalone or not any(p[3] >= 50 for p in paths))
             and len(term) >= 2
             and "content" in data["folders"].values()
         ):
@@ -261,32 +338,23 @@ def query(raw, index, standalone=False):
                 data["folders"], term, "doc", prefs["files"] if standalone else 3, data["hidden"]
             )
         seen = set()
-        for path, kind in paths:
+        for path, kind, snippet, score in paths:
             if path in seen:
                 continue
             seen.add(path)
-            label = (
-                "文件夹"
-                if kind == "dir"
-                else ("正文" if mode == "doc" or term not in path.name.casefold() else "文件")
-            )
+            label = "文件夹" if kind == "dir" else ("正文" if snippet else "文件")
             res.append(
                 item(
                     path.name,
-                    label + " · " + str(path.parent),
+                    label + " · " + (snippet if snippet else str(path.parent)),
                     "folder" if kind == "dir" else "description",
                     "local",
                     path.as_uri(),
                 )
             )
             res[-1]["path"] = str(path)
-            res[-1]["score"] = (
-                20
-                if term == path.name.casefold()
-                else 10
-                if path.name.casefold().startswith(term)
-                else 0
-            )
+            res[-1]["score"] = score
+            res[-1]["snippet"] = snippet
             res[-1]["actions"] = [
                 {"name": "打开所在目录", "icon": "folder_open", "action": "open_folder"},
                 {"name": "复制路径", "icon": "content_copy", "action": "copy_path"},
@@ -343,7 +411,10 @@ def main():
     cmd = parser.add_subparsers(dest="action")
     for name in ("serve", "index", "refresh", "status", "manage"):
         cmd.add_parser(name)
-    cmd.add_parser("open")
+    cmd.add_parser("open").add_argument("phrase", nargs="*")
+    cmd.add_parser("toggle")
+    cmd.add_parser("hide")
+    cmd.add_parser("shortcut").add_argument("key")
     a = cmd.add_parser("option")
     a.add_argument("key")
     a.add_argument("value")
@@ -361,8 +432,17 @@ def main():
     cmd.add_parser("unengine").add_argument("key")
     cmd.add_parser("query").add_argument("text", nargs="+")
     args = parser.parse_args()
-    if args.action == "open":
-        os.execv(sys.executable, [sys.executable, "-IB", str(Path(__file__).with_name("launcher.py"))])
+    if args.action in ("open", "hide", "toggle"):
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                "-IB",
+                str(Path(__file__).with_name("launcher.py")),
+                args.action,
+                *getattr(args, "phrase", []),
+            ],
+        )
     if args.action == "serve":
         return serve()
     if args.action == "index":
@@ -375,11 +455,14 @@ def main():
     else:
         req = vars(args)
     action = req.get("action") or "status"
-    if action not in ("status", "refresh"):
+    if action == "shortcut":
+        binding.update(req["key"])
+    elif action not in ("status", "refresh"):
         docs.change(action, req["key"], req.get("value", ""))
     if action in ("add", "remove", "hidden", "refresh"):
         docs.schedule(True)
     data = docs.status()
+    data["shortcut"] = binding.current()
     print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "manage" else 2))
 
 

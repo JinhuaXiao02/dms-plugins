@@ -171,7 +171,7 @@ def results(text, index):
     head, _, tail = text.partition(" ")
     if (tail and head.casefold() in search.MODES) or text.casefold() == "win" or text.startswith("="):
         return rank(rows, usage)
-    if rows and rows[0]["kind"] in ("copy", "url"):
+    if rows and rows[0]["kind"] in ("copy", "url", "notice", "settings"):
         return rows
     direct = address(text)
     output = []
@@ -195,7 +195,8 @@ def results(text, index):
     if (
         not direct
         and "web" in cfg["engines"]
-        and not text.startswith((".", "/", "~/"))
+        and "/" not in text
+        and not text.startswith((".", "~"))
         and not any(r["kind"] == "command" for r in output)
     ):
         template = cfg["engines"]["web"]

@@ -13,7 +13,11 @@ from urllib.parse import urlsplit
 if __name__ == "__main__":
     lib = "libgtk4-layer-shell.so.0"
     if os.environ.get("LD_PRELOAD") != lib:
-        os.execve(sys.executable, [sys.executable, "-IB", __file__], dict(os.environ, LD_PRELOAD=lib))
+        os.execve(
+            sys.executable,
+            [sys.executable, "-IB", __file__, *sys.argv[1:]],
+            dict(os.environ, LD_PRELOAD=lib),
+        )
     del os.environ["LD_PRELOAD"]
     os.environ["GDK_BACKEND"] = "wayland"
 
@@ -155,17 +159,45 @@ def label(text, style):
 class Launcher(Gtk.Application):
     def __init__(self):
         suffix = re.sub("[^A-Za-z0-9_]", "_", os.environ.get("WAYLAND_DISPLAY", "default"))
-        super().__init__(application_id="io.github.niriflow.Search.s" + suffix)
+        super().__init__(
+            application_id="io.github.niriflow.Search.s" + suffix,
+            flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
+        )
+        for name in ("open", "hide", "toggle", "search"):
+            action = Gio.SimpleAction.new(name, GLib.VariantType.new("s") if name == "search" else None)
+            action.connect("activate", self.control)
+            self.add_action(action)
         self.window = None
         self.generation = 0
         self.pending = threading.Event()
+        self.fx_lock = threading.Lock()
         self.current = ""
         self.rows = []
         self.ready = False
 
+    def do_command_line(self, line):
+        args = line.get_arguments()[1:]
+        action = args[0] if args else "toggle"
+        if action not in ("open", "toggle", "hide"):
+            return 2
+        text = " ".join(args[1:])[:400]
+        self.activate_action("search" if text else action, GLib.Variant("s", text) if text else None)
+        return 0
+
+    def control(self, action, parameter):
+        name = action.get_name()
+        if name == "hide" or (name == "toggle" and self.window):
+            self.quit()
+            return
+        if not self.window:
+            self.activate()
+        if self.window and parameter:
+            self.entry.set_text(parameter.unpack()[:400])
+            self.entry.set_position(-1)
+
     def do_activate(self):
         if self.window:
-            self.quit()
+            self.window.present()
             return
         prefs = docs.config()["launcher"]
         display = Gdk.Display.get_default()
@@ -243,10 +275,18 @@ class Launcher(Gtk.Application):
 
         # A layer has its actual monitor size only once the compositor configures it.
         def mapped(*_):
+            animated = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+            panel.set_opacity(0 if animated else 1)
+            start = GLib.get_monotonic_time()
+
             def adjust(widget, clock):
                 if not widget.get_width():
                     return True
                 resize()
+                if animated:
+                    t = min(1, (GLib.get_monotonic_time() - start) / 145000)
+                    panel.set_opacity(1 - (1 - t) ** 3)
+                    return t < 1
                 return False
 
             surface.add_tick_callback(adjust)
@@ -256,9 +296,47 @@ class Launcher(Gtk.Application):
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.key)
         win.add_controller(keys)
-        win.present()
-        self.entry.grab_focus()
+        self.present_on_pointer(display, win)
         threading.Thread(target=self.worker, daemon=True).start()
+
+    def present_on_pointer(self, display, win):
+        # Wayland has no global pointer query. Use a short, transparent, keyboard-
+        # inactive layer on each output for the initial pointer enter event.
+        probes = []
+
+        def show(monitor=None):
+            if win.get_visible():
+                return False
+            if monitor:
+                Layer.set_monitor(win, monitor)
+            win.present()
+            self.entry.grab_focus()
+            for probe in probes:
+                probe.destroy()
+            probes.clear()
+            return False
+
+        monitors = display.get_monitors()
+        if monitors.get_n_items() < 2:
+            show()
+            return
+        for i in range(monitors.get_n_items()):
+            monitor = monitors.get_item(i)
+            probe = Gtk.Window(decorated=False)
+            Layer.init_for_window(probe)
+            Layer.set_namespace(probe, "niriflow-search-output")
+            Layer.set_monitor(probe, monitor)
+            Layer.set_layer(probe, Layer.Layer.OVERLAY)
+            Layer.set_keyboard_mode(probe, Layer.KeyboardMode.NONE)
+            for edge in (Layer.Edge.LEFT, Layer.Edge.RIGHT, Layer.Edge.TOP, Layer.Edge.BOTTOM):
+                Layer.set_anchor(probe, edge, True)
+            motion = Gtk.EventControllerMotion()
+            motion.connect("enter", lambda *args, m=monitor: GLib.idle_add(show, m))
+            probe.add_controller(motion)
+            probes.append(probe)
+            probe.present()
+        # If the compositor doesn't send enter, let it choose its active output.
+        GLib.timeout_add(100, show)
 
     def settings(self):
         spawn(["dms", "ipc", "call", "settings", "openWith", "plugin:flowSearch"])
@@ -287,8 +365,24 @@ class Launcher(Gtk.Application):
         while self.pending.wait():
             self.pending.clear()
             gen = self.generation
+            text = self.current
+            if search.rates.parse(text):
+                GLib.idle_add(self.render, gen, [], "正在查询欧洲央行参考汇率…")
+
+                def convert(seq, query):
+                    with self.fx_lock:
+                        if seq != self.generation:
+                            return
+                        try:
+                            result = palette.results(query, index)
+                            GLib.idle_add(self.render, seq, result)
+                        except (OSError, ValueError):
+                            GLib.idle_add(self.render, seq, [], "无法获取汇率")
+
+                threading.Thread(target=convert, args=(gen, text), daemon=True).start()
+                continue
             try:
-                result = palette.results(self.current, index)
+                result = palette.results(text, index)
                 GLib.idle_add(self.render, gen, result)
             except (OSError, ValueError, docs.sqlite3.Error):
                 GLib.idle_add(self.render, gen, [], "暂时无法搜索，请检查配置或更新索引")
@@ -316,6 +410,10 @@ class Launcher(Gtk.Application):
                 app = desktop(row)
                 if app and app.get_icon():
                     icon.set_from_gicon(app.get_icon())
+            if kind == "url":
+                browser = Gio.AppInfo.get_default_for_uri_scheme(urlsplit(row["target"]).scheme)
+                if browser and browser.get_icon():
+                    icon.set_from_gicon(browser.get_icon())
             if kind == "local" and row["icon"] != "material:folder":
                 mime, _ = Gio.content_type_guess(row["name"], None)
                 icon.set_from_gicon(Gio.content_type_get_icon(mime))
@@ -351,6 +449,8 @@ class Launcher(Gtk.Application):
         if not self.ready or (index is None and not selected):
             return
         row = self.rows[index if index is not None else selected.get_index()]
+        if row["kind"] == "notice":
+            return
         if row["kind"] == "command" and action == "open" and not self.confirmed():
             return
         try:
@@ -371,7 +471,7 @@ class Launcher(Gtk.Application):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
-        if key == Gdk.KEY_Escape or (ctrl and key == Gdk.KEY_space):
+        if key == Gdk.KEY_Escape:
             self.quit()
             return True
         if ctrl and key == Gdk.KEY_comma:
@@ -382,6 +482,22 @@ class Launcher(Gtk.Application):
             return False
         i = selected.get_index()
         kind = self.rows[i]["kind"]
+        if (
+            key == Gdk.KEY_Tab
+            and not shift
+            and kind == "local"
+            and self.rows[i]["icon"] == "material:folder"
+        ):
+            directory = Path(self.rows[i]["path"])
+            path = (
+                "~/" + str(directory.relative_to(Path.home()))
+                if directory.is_relative_to(Path.home())
+                else str(directory)
+            ).rstrip("/") + "/"
+            if self.current != path:
+                self.entry.set_text(path)
+                self.entry.set_position(-1)
+                return True
         if key in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             self.confirmed_gen = None
             delta = -1 if shift or key in (Gdk.KEY_Up, Gdk.KEY_ISO_Left_Tab) else 1

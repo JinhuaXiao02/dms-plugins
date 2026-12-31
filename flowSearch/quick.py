@@ -24,6 +24,12 @@ FUNCS = {
     "cos": math.cos,
     "tan": math.tan,
     "round": round,
+    "sind": lambda x: math.sin(math.radians(x)),
+    "cosd": lambda x: math.cos(math.radians(x)),
+    "tand": lambda x: math.tan(math.radians(x)),
+    "asind": lambda x: math.degrees(math.asin(x)),
+    "acosd": lambda x: math.degrees(math.acos(x)),
+    "atand": lambda x: math.degrees(math.atan(x)),
     "rint": round,
     "rad": math.radians,
     "deg": math.degrees,
@@ -233,6 +239,22 @@ for group in UNITS:
 
 def unit(name):
     name = name.lower().replace("°", "").replace("²", "2").replace("³", "3")
+    units = {
+        "meters per second": "m/s",
+        "meter per second": "m/s",
+        "miles per hour": "mph",
+        "mile per hour": "mph",
+        "kilometers per hour": "km/h",
+        "kilometer per hour": "km/h",
+        "nautical miles": "nmi",
+        "nautical mile": "nmi",
+        "feet per second": "ft/s",
+        "foot per second": "ft/s",
+        "degrees celsius": "c",
+        "degrees fahrenheit": "f",
+    }
+    if name in units:
+        return units[name]
     if name.startswith(("square ", "sq ")):
         return unit(name.split(" ", 1)[1]) + "2"
     return ALIASES.get(name, name)
@@ -248,15 +270,43 @@ def convert(value, a, b):
     raise ValueError()
 
 
+def postfix(text):
+    """Translate postfix percent and factorial on literals, calls or parentheses."""
+    for _ in range(24):
+        match = re.search(r"!(?!=)|%(?!\s*[\w.(])", text)
+        if not match:
+            return text
+        left = text[: match.start()].rstrip()
+        if left.endswith(")"):
+            depth = 0
+            for start in range(len(left) - 1, -1, -1):
+                depth += (left[start] == ")") - (left[start] == "(")
+                if not depth:
+                    break
+            if depth:
+                raise ValueError()
+            while start and left[start - 1].isalpha():
+                start -= 1
+        else:
+            token = re.search(r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$|[a-z]+$", left)
+            if not token:
+                raise ValueError()
+            start = token.start()
+        arg = left[start:]
+        value = f"fact({arg})" if match[0] == "!" else f"({arg}/100)"
+        text = left[:start] + value + text[match.end() :]
+    raise ValueError()
+
+
 def answer(query):
-    text = query.removeprefix("=").strip()
+    text = query.removeprefix("=").removesuffix("=").strip()
     if not text or len(text) > 120:
         return None
     try:
         m = re.fullmatch(
             r"(?:convert\s+)?([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)?\s*"
-            r"([\w°µ℃℉/²³]+(?: [\w]+)?)\s*(?:->|→|换算成|转为|转|=|\s+(?:to|in|as|into)\s+)\s*"
-            r"([\w°µ℃℉/²³]+(?: [\w]+)?)",
+            r"([\w°µ℃℉/²³]+(?: [\w]+){0,2})\s*(?:->|→|换算成|转为|转|=|\s+(?:to|in|as|into)\s+)\s*"
+            r"([\w°µ℃℉/²³]+(?: [\w]+){0,2})",
             text,
             re.I,
         )
@@ -266,12 +316,14 @@ def answer(query):
             if math.isfinite(value):
                 return f"{value:.12g} {b}"
             return None
-        if not query.startswith("=") and not re.search(
-            r"\d\s*[-+*/÷×%^]|\w+\(|\d!|\b(?:pi|phi)\b|π", text
+        if (
+            not query.startswith("=")
+            and not query.endswith("=")
+            and not re.search(r"\d\s*[-+*/÷×%^]|\w+\(|[)\d]!|\bmod\b|\b(?:pi|phi)\b|π", text)
         ):
             return None
         text = text.replace("×", "*").replace("÷", "/").replace("^", "**").replace("π", "pi")
-        text = re.sub(r"(?<![\w.])(\d+)!", r"fact(\1)", text)
+        text = postfix(re.sub(r"\bmod\b", "%", text.lower()))
         if not re.fullmatch(r"[\d\s().,+\-*/%a-zA-Z]+", text):
             return None
         val = evaluate(ast.parse(text, mode="eval").body)

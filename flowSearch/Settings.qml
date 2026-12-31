@@ -126,10 +126,45 @@ PluginSettings {
         }
         Caption { visible: panel.info.missing.length > 0; text: "缺少工具 " + panel.info.missing.join("、") }
         Caption { text: panel.message; visible: text.length > 0; color: Theme.error }
-        Caption { text: "独立搜索窗口 · Ctrl + 空格"; font.bold: true; font.pixelSize: 18 }
+        Caption { text: "独立搜索窗口 · " + (panel.info.shortcut || "自定义快捷键"); font.bold: true; font.pixelSize: 18 }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "应用模糊匹配" }
+            visible: !!panel.info.shortcut
+            Caption { text: "点击输入框后按新组合键，或直接填写 Ctrl+Space" }
+            DTextField {
+                id: bind
+                Layout.preferredWidth: 180
+                placeholderText: panel.info.shortcut || ""
+                Keys.priority: Keys.BeforeItem
+                Keys.onPressed: event => {
+                    const mods = event.modifiers;
+                    if (!(mods & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)))
+                        return;
+                    let name = "";
+                    if (event.key === Qt.Key_Space)
+                        name = "Space";
+                    else if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F12)
+                        name = "F" + (event.key - Qt.Key_F1 + 1);
+                    else if ((event.key >= Qt.Key_A && event.key <= Qt.Key_Z) || (event.key >= Qt.Key_0 && event.key <= Qt.Key_9))
+                        name = String.fromCharCode(event.key);
+                    if (!name)
+                        return;
+                    bind.text = ((mods & Qt.MetaModifier) ? "Mod+" : "") + ((mods & Qt.ControlModifier) ? "Ctrl+" : "") + ((mods & Qt.AltModifier) ? "Alt+" : "") + ((mods & Qt.ShiftModifier) ? "Shift+" : "") + name;
+                    event.accepted = true;
+                }
+            }
+            DButton {
+                text: "应用"
+                enabled: !task.running && bind.text.trim().length > 0
+                onClicked: {
+                    panel.run("shortcut",bind.text);
+                    bind.text = "";
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "应用与文件模糊匹配" }
             DDropdown {
                 Layout.preferredWidth: 138
                 dropdownWidth: 138
@@ -173,6 +208,16 @@ PluginSettings {
                         valueBox.text = "";
                     }
                 }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "汇率 · 100人民币转美元。查询时下载欧洲央行参考表，金额仅在本机计算。" }
+            DButton {
+                variant: "tonal"
+                enabled: !task.running
+                text: panel.info.launcher.currency ? "已开启 · 点击关闭" : "已关闭 · 点击开启"
+                onClicked: panel.run("option", "currency", panel.info.launcher.currency ? "false" : "true")
             }
         }
         Caption { text: "网页搜索"; font.bold: true; font.pixelSize: 18 }

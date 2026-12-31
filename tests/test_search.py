@@ -1,5 +1,8 @@
 """Exercise local search with temporary roots only. Never open a browser or real app."""
 
+import datetime as dt
+import io
+import os
 import json
 from pathlib import Path
 import shutil
@@ -15,6 +18,8 @@ import search
 import documents as docs
 import quick
 import palette
+import rates
+import binding
 
 
 class Search(unittest.TestCase):
@@ -114,6 +119,103 @@ class Search(unittest.TestCase):
         with self.assertRaises(ValueError):
             docs.change("add", str(self.root / ".ssh"), "names")
 
+    def test_live_scope_and_completion(self):
+        base = self.root
+        (base / "Reports").mkdir()
+        (base / "Reports/AnnualMeetingDraft.md").write_text("Example content 摘要内容")
+        (base / "Reports/.project").write_text("secret")
+        (base / "Reports/PrivateArea").mkdir()
+        (base / "Reports/PrivateArea/denied.txt").touch()
+        outside = self.home / "other"
+        outside.mkdir()
+        (outside / "denied.txt").touch()
+        (base / "Reports/shortcut").symlink_to(outside)
+        docs.change("add", str(base), "content")
+        docs.change("add", str(base / "Reports/PrivateArea"), "exclude")
+        docs.index()
+        (base / "Reports/FreshRecord.txt").touch()
+        self.assertEqual(search.query("f FreshRecord", [])[0]["name"], "FreshRecord.txt")
+        self.assertEqual(search.query("f AnMeDr", [])[0]["name"], "AnnualMeetingDraft.md")
+        self.assertEqual(search.query("f reports/ann", [])[0]["name"], "AnnualMeetingDraft.md")
+        self.assertIn("摘要内容", search.query("doc 摘要", [])[0]["comment"])
+        self.assertFalse(search.query("doc secret", []))
+        self.assertEqual(search.query("~/资料 文件/Rep", [])[0]["name"], "Reports")
+        self.assertEqual(
+            {r["name"] for r in search.query("~/资料 文件/Reports/", [])},
+            {"AnnualMeetingDraft.md", ".project", "FreshRecord.txt"},
+        )
+        for q in (
+            "~/other/",
+            "~/资料 文件/../other/",
+            "~/资料 文件/Reports/PrivateArea/",
+            "~/资料 文件/Reports/shortcut/",
+            "f denied",
+        ):
+            self.assertEqual(search.query(q, []), [], q)
+        self.assertEqual(search.query("~/资料 文件/Reports/.", [])[0]["name"], ".project")
+        docs.change("option", "fuzzy", "off")
+        self.assertEqual(search.query("f AnMeDr", []), [])
+        docs.change("hidden", "off")
+        self.assertFalse(search.query("~/资料 文件/Reports/.", []))
+
+    @patch.object(rates, "urlopen")
+    def test_currency(self, get):
+        today = dt.datetime.now(dt.timezone.utc).date()
+        xml = f'<Cube><Cube time="{today}"><Cube currency="USD" rate="1.2"/><Cube currency="CNY" rate="8"/></Cube></Cube>'.encode()
+        get.return_value = io.BytesIO(xml)
+        for q in ["100人民币转美元", "100 CNY to USD", "100元换美金", "100 RMB/USD", "￥100兑美元"]:
+            result = palette.results(q, [])[0]
+            self.assertEqual(result["target"], "15.00 USD", q)
+            self.assertIn(str(today), result["comment"])
+        self.assertEqual(search.query("美元兑人民币", [])[0]["kind"], "copy")
+        self.assertEqual(search.query("$30换人民币", [])[0]["name"], "200.00 CNY")
+        self.assertIsNone(rates.parse("foo/bar"))
+        get.assert_called_once_with(rates.URL, timeout=3)
+        path = docs.CACHE / "ecb.xml"
+        os.utime(path, (0, 0))
+        get.side_effect = OSError()
+        self.assertIn("离线缓存", search.query("美元兑人民币", [])[0]["comment"])
+        path.write_bytes(xml.replace(str(today).encode(), str(today - dt.timedelta(days=9)).encode()))
+        self.assertEqual(search.query("人民币转美元", [])[0]["kind"], "notice")
+        path.unlink()
+        self.assertEqual(palette.results("人民币转美元", [])[0]["kind"], "notice")
+        docs.change("option", "currency", "false")
+        get.reset_mock()
+        self.assertEqual(search.query("人民币转美元", [])[0]["kind"], "settings")
+        get.assert_not_called()
+
+    def test_shortcut(self):
+        with patch.object(binding, "NIRI", self.home), patch.object(binding.subprocess, "run") as run:
+            path = self.home / binding.BIND
+            path.parent.mkdir()
+            path.write_text("binds {\n Ctrl+space " + binding.RULE + "\n}\n")
+            (self.home / "config.kdl").write_text(
+                'include "dms/binds.kdl"\nbinds {\n Mod+D { spawn "dms"; }\n}\n'
+            )
+            orig = path.read_text()
+            for key in ("Mod+D", "Super+D", "Z", 'Ctrl+Z";', "Ctrl+Ctrl+X"):
+                with self.assertRaises(ValueError):
+                    binding.update(key)
+            run.return_value.returncode = 1
+            with self.assertRaises(ValueError):
+                binding.update("Ctrl+Alt+Z")
+            self.assertEqual(path.read_text(), orig)
+            run.return_value.returncode = 0
+            binding.update("Ctrl+Alt+Z")
+            self.assertEqual(binding.current(), "Ctrl+Alt+Z")
+            self.assertEqual(path.with_name(".niriflow-binds.previous").read_text(), orig)
+
+    def test_app_context_cache(self):
+        with patch.object(
+            search, "apps", return_value=[("test", "Desk", "Desk", "paint graphics")]
+        ) as apps:
+            with patch.dict(os.environ, {"XDG_DATA_HOME": str(self.home)}):
+                (self.home / "applications").mkdir()
+                index = search.app_index()
+                self.assertEqual(search.query("app graphics", index)[0]["target"], "test")
+                self.assertEqual(search.query("app paint", search.app_index())[0]["target"], "test")
+                apps.assert_called_once()
+
     def test_word(self):
         with zipfile.ZipFile(self.root / "论文.docx", "w") as f:
             f.writestr(
@@ -178,6 +280,13 @@ class Search(unittest.TestCase):
             ("=2^8", "256"),
             ("hypot(3,4)", "5"),
             ("5!", "120"),
+            ("(3+2)!", "120"),
+            ("7 mod 3", "1"),
+            ("12+3=", "15"),
+            ("50%", "0.5"),
+            ("sind(30)", "0.5"),
+            ("cosd(60)", "0.5"),
+            ("10 meters per second to mph", "22.3693629205 mph"),
             ("cup to qt", "0.25 qt"),
             ("2 ft in in", "24 in"),
             ("sin(rad(30))", "0.5"),
