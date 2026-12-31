@@ -1,7 +1,6 @@
 """Exercise local search with temporary roots only. Never open a browser or real app."""
 
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "flowSearch"))
 import search
 import documents as docs
 import quick
+import palette
 
 
 class Search(unittest.TestCase):
@@ -53,8 +53,8 @@ class Search(unittest.TestCase):
         self.assertFalse(docs.DB.exists())
         docs.change("add", str(self.root), "names")
         docs.index()
-        self.assertEqual(docs.status()["count"], 3)
-        self.assertEqual(len(search.query("f TXT", [])), 2)
+        self.assertEqual(docs.status()["count"], 5)
+        self.assertEqual(len(search.query("f TXT", [])), 3)
         self.assertEqual(len(search.query("d 分组", [])), 1)
         self.assertEqual(search.query("doc 中国测试", [])[0]["kind"], "settings")
         docs.change("add", str(self.root), "content")
@@ -72,6 +72,48 @@ class Search(unittest.TestCase):
         docs.change("remove", str(self.root))
         self.assertFalse(docs.DB.exists())
 
+    def test_hidden_names_only(self):
+        for name in (
+            ".config/niri/settings.txt",
+            ".hello.md",
+            ".git/HEAD",
+            ".cache/file.txt",
+            ".ssh/config",
+            ".env.local",
+            ".gnupg/settings.txt",
+            "keyrings/a.txt",
+            ".config/skip/invisible.txt",
+            ".config/keys.pem",
+            ".config/app/.env",
+        ):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_text("hidden body")
+        (self.root / ".config/link").symlink_to(self.home)
+        docs.change("add", str(self.root), "content")
+        docs.change("add", str(self.root / ".config/skip"), "exclude")
+        with patch.object(docs, "extract", side_effect=AssertionError("read hidden body")):
+            docs.index()
+        self.assertEqual(docs.status()["count"], 5)
+        self.assertEqual(search.query("f hello", [])[0]["name"], ".hello.md")
+        self.assertEqual(search.query("d .config", [])[0]["name"], ".config")
+        self.assertEqual(len(search.query("f settings", [])), 1)
+        self.assertFalse(search.query("doc hidden", []))
+        docs.change("hidden", "off")
+        self.assertFalse(docs.DB.exists())
+        docs.index()
+        self.assertEqual(docs.status()["count"], 0)
+        docs.change("remove", str(self.root))
+        docs.change("add", str(self.root / ".config"), "content")
+        docs.index()
+        self.assertEqual(docs.status()["count"], 0)
+        docs.change("hidden", "on")
+        docs.index()
+        self.assertFalse(search.query("doc hidden", []))
+        self.assertEqual(len(search.query("f settings", [])), 1)
+        with self.assertRaises(ValueError):
+            docs.change("add", str(self.root / ".ssh"), "names")
+
     def test_word(self):
         with zipfile.ZipFile(self.root / "论文.docx", "w") as f:
             f.writestr(
@@ -85,9 +127,60 @@ class Search(unittest.TestCase):
         self.assertEqual(search.query("doc 算法分析", [])[0]["name"], "论文.docx")
         self.assertEqual(search.query("doc test", []), [])
 
+    @patch.object(search, "windows", return_value=[])
+    def test_palette(self, _):
+        apps = [("test", "编辑器", "编辑器 visual studio code", ())]
+        for term in ("vsc", "vs", "vscode"):
+            self.assertEqual(palette.results(term, apps)[0]["kind"], "app")
+        docs.change("option", "fuzzy", "off")
+        self.assertNotIn("app", [r["kind"] for r in palette.results("vsc", apps)])
+        self.assertEqual(palette.results("显示器", [])[0]["target"], "displays")
+        self.assertEqual(palette.results("github.com/test", [])[0]["target"], "https://github.com/test")
+        self.assertEqual(palette.results("127.0.0.1:5000", [])[0]["target"], "http://127.0.0.1:5000")
+        for text in [
+            "file:///etc/hosts",
+            "javascript:test",
+            "a@site.com",
+            "x.pdf",
+            ".config",
+            "https://a:bad",
+        ]:
+            self.assertFalse(palette.address(text))
+        with patch("subprocess.Popen", side_effect=AssertionError("ran command during search")):
+            self.assertEqual(palette.results("echo hello", [])[0]["kind"], "command")
+            self.assertEqual(palette.command_args('echo "a b" ; ls')[1:], ["a b", ";", "ls"])
+            self.assertIsNone(palette.command_args("/bin/echo hello"))
+            docs.change("option", "commands", "false")
+            self.assertNotIn("command", [r["kind"] for r in palette.results("echo hello", [])])
+        with self.assertRaises(ValueError):
+            docs.change("option", "foreground", "#ffff; }")
+        with self.assertRaises(ValueError):
+            docs.change("option", "files", "2000")
+
+    @patch.object(search, "windows", return_value=[])
+    def test_history_and_fallback(self, _):
+        for word in ("alpha", "bravo", "charlie"):
+            (self.root / (word + ".txt")).write_text("alpha body")
+        docs.change("add", str(self.root), "content")
+        docs.index()
+        rows = palette.results("txt", [])
+        self.assertEqual(rows[0]["name"], "alpha.txt")
+        palette.record(rows[1])
+        self.assertEqual(palette.results("txt", [])[0]["name"], "bravo.txt")
+        self.assertNotIn("bravo", (docs.CACHE / "usage.json").read_text())
+        self.assertEqual(sum(i["kind"] == "local" for i in palette.results("alpha", [])), 1)
+        self.assertEqual(sum(i["kind"] == "local" for i in palette.results("body", [])), 3)
+        docs.change("option", "files", 1)
+        self.assertEqual(sum(i["kind"] == "local" for i in palette.results("body", [])), 1)
+
     def test_calculator(self):
         for q, v in [
             ("=2^8", "256"),
+            ("hypot(3,4)", "5"),
+            ("5!", "120"),
+            ("cup to qt", "0.25 qt"),
+            ("2 ft in in", "24 in"),
+            ("sin(rad(30))", "0.5"),
             ("=sqrt(81) + 3", "12"),
             ("1.5km to m", "1500 m"),
             ("10公里转米", "10000 米"),

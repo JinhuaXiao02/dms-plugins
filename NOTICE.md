@@ -10,3 +10,4 @@ Copyright © 2026 NiriFlow contributors. 本仓库中有权独立授权的原创
 - 构建过程还修改 Lamco 归档中的 ironrdp-server、xdg-desktop-portal-generic 和 lamco-pipewire。三个 crate 的归档清单均标注 MIT OR Apache-2.0。具体版权和许可见对应版本的源码归档。
 
 - [NiriFlow 搜索](flowSearch) 使用 DMS 启动器接口、SQLite 和独立安装的 ICU（拼音转写）、Poppler（PDF 提取）及 antiword（DOC 提取）。这些外部程序和库保留各自的许可，仓库不分发它们的二进制文件。
+- 独立搜索窗口参考了 [Lightning Search Launcher](https://github.com/mihierkansal/lightning-search-gnome)（Avimanyu Rimal、Mihier Kansal，GPL-3.0-or-later）的交互与功能设计。NiriFlow 使用 Python、GTK 4 和 gtk4-layer-shell 重新实现，未打包 GNOME 扩展。

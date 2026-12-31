@@ -139,7 +139,7 @@ def windows():
         return []
 
 
-def matches(query, labels):
+def matches(query, labels, fuzzy="loose"):
     score = 0
     for label in labels:
         if query == label:
@@ -149,19 +149,31 @@ def matches(query, labels):
         elif query in label:
             score = max(score, 70)
         elif (
-            len(query) >= 4
+            fuzzy != "off"
+            and len(query) >= 4
             and abs(len(label) - len(query)) <= 2
             and difflib.SequenceMatcher(None, query, label).ratio() >= 0.78
         ):
             score = max(score, 40)
+        elif fuzzy != "off" and len(query) >= (2 if fuzzy == "loose" else 3):
+            # Match a short ordered subsequence, including word initials.
+            pos = -1
+            for char in query:
+                pos = label.find(char, pos + 1)
+                if pos < 0:
+                    break
+            else:
+                if pos < len(query) * 5 and (fuzzy == "loose" or " " not in label[: pos + 1]):
+                    score = max(score, 35 - min(20, pos + 1 - len(query)))
     return score
 
 
-def launchers(text, mode, index):
+def launchers(text, mode, index, fuzzy="loose"):
     result = []
     if mode in ("app", "all") and text:
         for id_, name, labels, aliases in index:
-            score = matches(text, (*aliases, *labels.split(), id_.casefold(), labels))
+            english = " ".join(word for word in labels.split() if not HAN.search(word))
+            score = matches(text, (*aliases, *labels.split(), id_.casefold(), labels, english), fuzzy)
             if score and (
                 mode == "app" or (text not in name.casefold() and text not in id_.casefold())
             ):
@@ -170,7 +182,7 @@ def launchers(text, mode, index):
         for w in windows():
             title = w.get("title") or ""
             app = w.get("app_id") or ""
-            score = matches(text, (title.casefold(), app.casefold()))
+            score = matches(text, (title.casefold(), app.casefold()), fuzzy)
             if score and (mode == "w" or not w.get("is_focused")):
                 result.append(
                     (
@@ -185,10 +197,10 @@ def launchers(text, mode, index):
                     )
                 )
     result.sort(key=lambda pair: -pair[0])
-    return [i for _, i in result]
+    return [dict(i, score=score) for score, i in result]
 
 
-def query(raw, index):
+def query(raw, index, standalone=False):
     text = raw.strip()[:400]
     if not text:
         return []
@@ -213,8 +225,9 @@ def query(raw, index):
         return []
     mode = MODES.get(head, "all") if tail or head == "win" else "all"
     term = (tail if mode != "all" else text).casefold()
+    prefs = data["launcher"]
     if mode in ("app", "w"):
-        return launchers(term, mode, index)[:20]
+        return launchers(term, mode, index, prefs["fuzzy"])[:30]
     if mode != "all" and not any(scope != "exclude" for scope in data["folders"].values()):
         return [
             item(
@@ -229,12 +242,24 @@ def query(raw, index):
         return [
             item("选择正文索引目录", "在搜索位置中选择「名称和正文」", "description", "settings", "")
         ]
-    res = launchers(term, mode, index)[:5] if mode == "all" else []
+    res = []
+    if mode == "all":
+        if standalone:
+            res = launchers(term, "app", index, prefs["fuzzy"]) + launchers(term, "w", index, "off")
+        else:
+            res = launchers(term, mode, index, prefs["fuzzy"])[:5]
     if data["folders"] and term:
-        limit = 4 if mode == "all" else 20
-        paths = docs.find(data["folders"], term, mode, limit)
-        if mode == "all" and len(term) >= 2 and "content" in data["folders"].values():
-            paths += docs.find(data["folders"], term, "doc", 3)
+        limit = 3 * prefs["files"] if standalone else (4 if mode == "all" else 20)
+        paths = docs.find(data["folders"], term, mode, limit, data["hidden"])
+        if (
+            mode == "all"
+            and (not standalone or not paths)
+            and len(term) >= 2
+            and "content" in data["folders"].values()
+        ):
+            paths += docs.find(
+                data["folders"], term, "doc", prefs["files"] if standalone else 3, data["hidden"]
+            )
         seen = set()
         for path, kind in paths:
             if path in seen:
@@ -254,7 +279,24 @@ def query(raw, index):
                     path.as_uri(),
                 )
             )
-    return res[:20]
+            res[-1]["path"] = str(path)
+            res[-1]["score"] = (
+                20
+                if term == path.name.casefold()
+                else 10
+                if path.name.casefold().startswith(term)
+                else 0
+            )
+            res[-1]["actions"] = [
+                {"name": "打开所在目录", "icon": "folder_open", "action": "open_folder"},
+                {"name": "复制路径", "icon": "content_copy", "action": "copy_path"},
+                {
+                    "name": "在终端打开" if kind == "dir" else "打开方式…",
+                    "icon": "terminal" if kind == "dir" else "open_in_new",
+                    "action": "open_terminal" if kind == "dir" else "open_with",
+                },
+            ]
+    return res if standalone else res[:20]
 
 
 def serve():
@@ -301,6 +343,11 @@ def main():
     cmd = parser.add_subparsers(dest="action")
     for name in ("serve", "index", "refresh", "status", "manage"):
         cmd.add_parser(name)
+    cmd.add_parser("open")
+    a = cmd.add_parser("option")
+    a.add_argument("key")
+    a.add_argument("value")
+    cmd.add_parser("hidden").add_argument("key", choices=("on", "off"))
     a = cmd.add_parser("add")
     a.add_argument("key", type=lambda p: str(Path(p).expanduser().absolute()))
     options = a.add_mutually_exclusive_group()
@@ -314,6 +361,8 @@ def main():
     cmd.add_parser("unengine").add_argument("key")
     cmd.add_parser("query").add_argument("text", nargs="+")
     args = parser.parse_args()
+    if args.action == "open":
+        os.execv(sys.executable, [sys.executable, "-IB", str(Path(__file__).with_name("launcher.py"))])
     if args.action == "serve":
         return serve()
     if args.action == "index":
@@ -328,7 +377,7 @@ def main():
     action = req.get("action") or "status"
     if action not in ("status", "refresh"):
         docs.change(action, req["key"], req.get("value", ""))
-    if action != "status":
+    if action in ("add", "remove", "hidden", "refresh"):
         docs.schedule(True)
     data = docs.status()
     print(json.dumps(data, ensure_ascii=False, indent=None if args.action == "manage" else 2))

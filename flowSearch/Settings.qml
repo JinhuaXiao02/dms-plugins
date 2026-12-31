@@ -14,7 +14,7 @@ PluginSettings {
         id: panel
         width: parent.width
         spacing: 10
-        property var info: ({folders: {}, engines: {}, count: 0, missing: []})
+        property var info: ({folders: {}, launcher: {}, engines: {}, count: 0, missing: []})
         property var request: ({})
         property string message: ""
 
@@ -73,7 +73,17 @@ PluginSettings {
             font.pixelSize: 18
         }
         Caption {
-            text: "只搜索你添加的目录（含子目录）。正文会保存在本机索引中。隐藏文件和符号链接不参与索引。"
+            text: "只搜索你添加的目录（含子目录）。正文会保存在本机索引中。跳过凭据、缓存和符号链接。"
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "隐藏文件和隐藏目录 · 仅按名称搜索，始终跳过正文" }
+            DButton {
+                variant: "tonal"
+                text: panel.info.hidden ? "已开启 · 点击关闭" : "已关闭 · 点击开启"
+                enabled: !task.running
+                onClicked: panel.run("hidden", panel.info.hidden ? "off" : "on")
+            }
         }
         Repeater {
             model: Object.keys(panel.info.folders)
@@ -116,6 +126,55 @@ PluginSettings {
         }
         Caption { visible: panel.info.missing.length > 0; text: "缺少工具 " + panel.info.missing.join("、") }
         Caption { text: panel.message; visible: text.length > 0; color: Theme.error }
+        Caption { text: "独立搜索窗口 · Ctrl + 空格"; font.bold: true; font.pixelSize: 18 }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "应用模糊匹配" }
+            DDropdown {
+                Layout.preferredWidth: 138
+                dropdownWidth: 138
+                showLabel: true
+                options: ["关闭", "均衡", "宽松"]
+                optionValues: ["off", "balanced", "loose"]
+                currentValue: panel.info.launcher.fuzzy || "loose"
+                onValueChanged: value => panel.run("option", "fuzzy", value)
+            }
+            DButton {
+                variant: "tonal"
+                text: panel.info.launcher.commands ? "命令已开启 · 点击关闭" : "命令已关闭 · 点击开启"
+                enabled: !task.running
+                onClicked: panel.run("option", "commands", panel.info.launcher.commands ? "false" : "true")
+            }
+        }
+        Repeater {
+            model: [
+                {key: "placeholder", caption: "输入提示"},
+                {key: "iconSize", caption: "搜索图标大小（0 隐藏，最大 40）"},
+                {key: "apps", caption: "应用结果上限（1–30）"},
+                {key: "files", caption: "文件结果上限（1–30）"},
+                {key: "selection", caption: "选中背景色（#RRGGBB）"},
+                {key: "foreground", caption: "选中文字色（#RRGGBB）"}
+            ]
+            delegate: RowLayout {
+                id: field
+                required property var modelData
+                Layout.fillWidth: true
+                Caption { text: field.modelData.caption }
+                DTextField {
+                    id: valueBox
+                    Layout.preferredWidth: 194
+                    placeholderText: String(panel.info.launcher[field.modelData.key] ?? "")
+                }
+                DButton {
+                    text: "保存"
+                    enabled: valueBox.text.trim().length > 0 && !task.running
+                    onClicked: {
+                        panel.run("option", field.modelData.key, valueBox.text.trim());
+                        valueBox.text = "";
+                    }
+                }
+            }
+        }
         Caption { text: "网页搜索"; font.bold: true; font.pixelSize: 18 }
         Caption { text: "输入短名、空格和关键词，选中后才会打开浏览器。网址中的 {query} 代表关键词。" }
         Repeater {

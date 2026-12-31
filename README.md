@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [显示器切换](displayOutput) | 顶栏 | 在 Niri 或 Hyprland 中切换显示输出，调整布局、刷新率、缩放和亮度 |
 | [远程桌面](remoteDesktop) | 顶栏、控制中心 | 有连接时一键断开当前会话，独立管理 Lamco 服务和自启 |
-| [NiriFlow 搜索](flowSearch) | DMS 启动器 | 目录与正文索引、拼音、窗口、计算、换算和网页引擎 |
+| [NiriFlow 搜索](flowSearch) | 独立窗口、DMS 启动器和顶栏 | Ctrl+空格混搜、隐藏项名称、文档、拼音、命令和快捷操作 |
 
 ## 安装
 

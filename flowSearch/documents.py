@@ -32,7 +32,77 @@ DEFAULT_ENGINES = {
 }
 SKIP = {"node_modules", "__pycache__", "venv", "secrets", "private", "passwords", "proc", "sys", "dev"}
 PRIVATE = {".key", ".pem", ".kdbx", ".p12", ".pfx", ".gpg", ".asc"}
+SKIP |= {
+    ".cache",
+    "cache",
+    "caches",
+    ".git",
+    ".svn",
+    ".hg",
+    ".venv",
+    ".trash",
+    ".ssh",
+    ".gnupg",
+    ".pki",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".password-store",
+    ".codex",
+    ".claude",
+    ".op",
+    ".1password",
+    ".vault",
+    ".auth",
+    "auth.json",
+    "credentials.json",
+    "tokens.json",
+    "secrets.json",
+    "kdewallet",
+    "login.keyring",
+    ".pgpass",
+    ".my.cnf",
+    ".htpasswd",
+    ".bash_sessions",
+    "sessionstore-backups",
+    "keyrings",
+    "kwalletd",
+    "credentials",
+    "tokens",
+    "gcloud",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    ".git-credentials",
+    ".authinfo",
+    ".bash_history",
+    ".zsh_history",
+    "fish_history",
+    ".mozilla",
+    "chromium",
+    "google-chrome",
+    "microsoft-edge",
+    ".thunderbird",
+    "trash",
+    "id_rsa",
+    "id_dsa",
+    "id_ed25519",
+    "id_ecdsa",
+}
 LIMIT = 512 * 1024
+
+
+def safe_name(name):
+    name = name.casefold()
+    return (
+        name not in SKIP
+        and name.lstrip(".") not in SKIP
+        and name != ".env"
+        and not name.startswith((".env.", "~$", ".trash-"))
+        and Path(name).suffix not in PRIVATE
+        and not re.search(r"[\x00-\x1f\ud800-\udfff]", name)
+    )
 
 
 def engine(key, url):
@@ -54,6 +124,38 @@ def engine(key, url):
     return url
 
 
+LAUNCHER = {
+    "commands": True,
+    "fuzzy": "loose",
+    "apps": 8,
+    "files": 6,
+    "placeholder": "搜索应用、文件和设置",
+    "iconSize": 22,
+    "selection": "#246bce",
+    "foreground": "#ffffff",
+}
+
+
+def option(key, value):
+    if key in ("apps", "files", "iconSize"):
+        low, high = (0, 40) if key == "iconSize" else (1, 30)
+        if str(value).isdecimal() and low <= int(value) <= high:
+            return int(value)
+    if key == "fuzzy" and value in ("off", "balanced", "loose"):
+        return value
+    if key == "commands" and str(value).lower() in ("true", "false"):
+        return str(value).lower() == "true"
+    if key == "placeholder" and isinstance(value, str) and 0 < len(value) <= 80:
+        return value
+    if (
+        key in ("selection", "foreground")
+        and isinstance(value, str)
+        and re.fullmatch("#[a-fA-F0-9]{6}", value)
+    ):
+        return value
+    raise ValueError("无效选项，请检查数值范围或使用 #RRGGBB 颜色")
+
+
 def config():
     data = json.loads(CONF.read_text()) if CONF.exists() else {}
     if not isinstance(data, dict):
@@ -65,7 +167,15 @@ def config():
     for path, mode in roots.items():
         if not Path(path).is_absolute() or mode not in ("names", "content", "exclude"):
             raise ValueError("无效目录设置")
-    return {"folders": roots, "engines": {k: engine(k, v) for k, v in engines.items()}}
+    prefs = data.get("launcher", {})
+    if not isinstance(prefs, dict):
+        raise ValueError("无效启动器设置")
+    return {
+        "launcher": {k: option(k, prefs.get(k, v)) for k, v in LAUNCHER.items()},
+        "folders": roots,
+        "engines": {k: engine(k, v) for k, v in engines.items()},
+        "hidden": data.get("hidden", True) is True,
+    }
 
 
 @contextlib.contextmanager
@@ -76,15 +186,15 @@ def locked(name, blocking=True):
         yield
 
 
-def fingerprint(roots):
-    return hashlib.sha256(json.dumps(roots, sort_keys=True).encode()).hexdigest()
+def fingerprint(roots, hidden):
+    return hashlib.sha256(json.dumps([roots, hidden], sort_keys=True).encode()).hexdigest()
 
 
 def change(action, key="", value=""):
     with locked("config.lock"):
         data = config()
         roots = data["folders"]
-        previous = roots.copy()
+        previous = roots.copy(), data["hidden"]
         if action == "add":
             path = Path(key).expanduser()
             if not key.strip() or not path.is_absolute() or not path.is_dir() or path.is_symlink():
@@ -95,14 +205,20 @@ def change(action, key="", value=""):
                 or not os.access(path, os.R_OK | os.X_OK)
                 or any(path.is_relative_to(p) for p in ("/proc", "/sys", "/dev", "/run"))
                 or any(
-                    s.startswith(".") or s.lower() in SKIP
+                    not safe_name(s)
                     for s in (path.relative_to(HOME) if path.is_relative_to(HOME) else path).parts
                 )
             ):
-                raise ValueError("请勿选择根目录、隐藏目录或敏感目录")
+                raise ValueError("请勿选择根目录、缓存或敏感目录")
             if value not in ("names", "content", "exclude"):
                 raise ValueError("请选择名称、正文或排除")
             roots[str(path)] = value
+        elif action == "option":
+            data["launcher"][key] = option(key, value)
+        elif action == "hidden":
+            if key not in ("on", "off"):
+                raise ValueError("请选择 on 或 off")
+            data["hidden"] = key == "on"
         elif action == "remove":
             roots.pop(key, None)
         elif action == "engine":
@@ -115,7 +231,7 @@ def change(action, key="", value=""):
         with tempfile.NamedTemporaryFile(dir=CONF.parent, mode="w", delete=False) as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         os.replace(f.name, CONF)
-        if previous != roots:
+        if previous != (roots, data["hidden"]):
             DB.unlink(missing_ok=True)
     return data
 
@@ -132,11 +248,16 @@ def allowed(path, roots):
     return mode
 
 
-def iter_files(roots):
+def iter_files(roots, hidden):
     for name, mode in roots.items():
         base = Path(name)
+        parts = (base.relative_to(HOME) if base.is_relative_to(HOME) else base).parts
+        base_hidden = any(s.startswith(".") for s in parts)
         if (
             mode == "exclude"
+            or (base_hidden and not hidden)
+            or not all(map(safe_name, parts))
+            or base.is_relative_to(CACHE)
             or base.resolve() != base
             or not base.is_dir()
             or any(str(p) in roots for p in base.parents)
@@ -145,12 +266,12 @@ def iter_files(roots):
         for folder, dirs, files in os.walk(base, followlinks=False):
             parent = Path(folder)
 
+            parent_hidden = base_hidden or any(
+                s.startswith(".") for s in parent.relative_to(base).parts
+            )
+
             def valid(s):
-                return (
-                    not s.startswith((".", "~$"))
-                    and s.lower() not in SKIP
-                    and not re.search(r"[\x00-\x1f\ud800-\udfff]", s)
-                )
+                return (hidden or not s.startswith(".")) and safe_name(s) and parent / s != CACHE
 
             dirs[:] = [
                 s
@@ -166,7 +287,8 @@ def iter_files(roots):
                 except OSError:
                     continue
                 if stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode):
-                    yield path, info, allowed(path, roots)
+                    names_only = parent_hidden or entry.startswith(".")
+                    yield path, info, "names" if names_only else allowed(path, roots)
 
 
 def limits():
@@ -214,10 +336,10 @@ def extract(path):
         return out.read(LIMIT).decode("utf-8", "replace")
 
 
-def build(roots):
+def build(roots, hidden):
     # Publish a complete snapshot. Only reuse extracted text if the scope
     # and file identity are unchanged; removed paths disappear on refresh.
-    key = fingerprint(roots)
+    key = fingerprint(roots, hidden)
     with tempfile.TemporaryDirectory(dir=CACHE) as work:
         new = Path(work) / "search.db"
         with contextlib.closing(sqlite3.connect(new)) as db:
@@ -230,7 +352,7 @@ def build(roots):
                 db.execute("ATTACH DATABASE ? AS old", (str(DB),))
                 reuse = db.execute("SELECT scope FROM old.info").fetchone() == (key,)
             errors = 0
-            for path, attrs, mode in iter_files(roots):
+            for path, attrs, mode in iter_files(roots, hidden):
                 body = ""
                 kind = "dir" if stat.S_ISDIR(attrs.st_mode) else "file"
                 stamp = f"{attrs.st_dev}:{attrs.st_ino}:{attrs.st_size}:{attrs.st_mtime_ns}:{attrs.st_ctime_ns}"
@@ -274,7 +396,8 @@ def build(roots):
             db.execute("INSERT INTO info VALUES (?,?)", (key, errors))
             db.commit()
         with locked("config.lock"):
-            if config()["folders"] != roots:
+            cfg = config()
+            if cfg["folders"] != roots or cfg["hidden"] != hidden:
                 return False
             os.replace(new, DB)
     return True
@@ -284,8 +407,8 @@ def index():
     try:
         with locked("build.lock", False):
             while True:
-                roots = config()["folders"]
-                if not roots or build(roots):
+                cfg = config()
+                if not cfg["folders"] or build(cfg["folders"], cfg["hidden"]):
                     break
     except BlockingIOError:
         pass
@@ -295,7 +418,12 @@ def schedule(force=False):
     if not config()["folders"]:
         return
     if not force and DB.exists() and time.time() - DB.stat().st_mtime < 300:
-        return
+        data = config()
+        with contextlib.closing(sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("SELECT scope FROM info").fetchone() == (
+                fingerprint(data["folders"], data["hidden"]),
+            ):
+                return
     subprocess.Popen(
         [sys.executable, "-IB", str(Path(__file__).with_name("search.py")), "index"],
         start_new_session=True,
@@ -310,7 +438,9 @@ def status():
     count = failed = 0
     if DB.exists():
         with contextlib.closing(sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True)) as db:
-            if db.execute("SELECT scope FROM info").fetchone() == (fingerprint(data["folders"]),):
+            if db.execute("SELECT scope FROM info").fetchone() == (
+                fingerprint(data["folders"], data["hidden"]),
+            ):
                 count = db.execute("SELECT count(*) FROM files").fetchone()[0]
                 failed = db.execute("SELECT failures FROM info").fetchone()[0]
     try:
@@ -327,12 +457,12 @@ def status():
     return data
 
 
-def find(roots, query, mode, limit):
+def find(roots, query, mode, limit, hidden=True):
     if not roots or not DB.is_file() or not query:
         return []
     query = query.casefold()
     with contextlib.closing(sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("SELECT scope FROM info").fetchone() != (fingerprint(roots),):
+        if db.execute("SELECT scope FROM info").fetchone() != (fingerprint(roots, hidden),):
             return []
         sql = "SELECT path,kind FROM files WHERE "
         params = []

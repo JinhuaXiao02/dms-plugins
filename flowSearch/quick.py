@@ -24,14 +24,44 @@ FUNCS = {
     "cos": math.cos,
     "tan": math.tan,
     "round": round,
+    "rint": round,
+    "rad": math.radians,
+    "deg": math.degrees,
+    "fact": lambda x: math.gamma(x + 1),
+    "cbrt": lambda x: math.copysign(abs(x) ** (1 / 3), x),
+    **{
+        k: getattr(math, k)
+        for k in (
+            "log2",
+            "log10",
+            "exp",
+            "floor",
+            "ceil",
+            "asin",
+            "acos",
+            "atan",
+            "sinh",
+            "cosh",
+            "tanh",
+            "asinh",
+            "acosh",
+            "atanh",
+        )
+    },
+}
+BINARY = {"fmod": math.fmod, "hypot": math.hypot, "min": min, "max": max, "pow": math.pow}
+CONSTANTS = {
+    "pi": math.pi,
+    "e": math.e,
+    "phi": (1 + math.sqrt(5)) / 2,
 }
 
 
 def evaluate(node):
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
         value = node.value
-    elif isinstance(node, ast.Name) and node.id in ("pi", "e"):
-        value = getattr(math, node.id)
+    elif isinstance(node, ast.Name) and node.id in CONSTANTS:
+        value = CONSTANTS[node.id]
     elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         value = evaluate(node.operand) * (-1 if isinstance(node.op, ast.USub) else 1)
     elif isinstance(node, ast.BinOp) and type(node.op) in OPS:
@@ -42,11 +72,14 @@ def evaluate(node):
     elif (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id in FUNCS
-        and len(node.args) == 1
+        and (
+            (node.func.id in FUNCS and len(node.args) == 1)
+            or (node.func.id in BINARY and len(node.args) == 2)
+        )
         and not node.keywords
     ):
-        value = FUNCS[node.func.id](evaluate(node.args[0]))
+        func = FUNCS if len(node.args) == 1 else BINARY
+        value = func[node.func.id](*(evaluate(arg) for arg in node.args))
     else:
         raise ValueError()
     if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > 1e100:
@@ -58,6 +91,9 @@ def evaluate(node):
 UNITS = [
     {
         "mm": 0.001,
+        "nm": 1e-9,
+        "um": 1e-6,
+        "nmi": 1852,
         "cm": 0.01,
         "m": 1,
         "km": 1000,
@@ -66,8 +102,17 @@ UNITS = [
         "ft": 0.3048,
         "yd": 0.9144,
     },
-    {"mg": 0.000001, "g": 0.001, "kg": 1, "t": 1000, "lb": 0.45359237, "oz": 0.028349523125, "斤": 0.5},
-    {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "day": 86400},
+    {
+        "mg": 0.000001,
+        "g": 0.001,
+        "kg": 1,
+        "t": 1000,
+        "lb": 0.45359237,
+        "oz": 0.028349523125,
+        "斤": 0.5,
+        "st": 6.35029318,
+    },
+    {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "day": 86400, "week": 604800, "year": 31557600},
     {
         "b": 1,
         "kb": 1000,
@@ -79,9 +124,29 @@ UNITS = [
         "gib": 1024**3,
         "tib": 1024**4,
     },
-    {"ml": 0.001, "l": 1, "m3": 1000},
-    {"m2": 1, "cm2": 0.0001, "km2": 1e6, "ha": 10000},
-    {"m/s": 1, "km/h": 1 / 3.6, "mph": 0.44704},
+    {
+        "ml": 0.001,
+        "l": 1,
+        "m3": 1000,
+        "cl": 0.01,
+        "cup": 0.2365882365,
+        "pt": 0.473176473,
+        "qt": 0.946352946,
+        "gal": 3.785411784,
+        "tbsp": 0.01478676478125,
+        "tsp": 0.00492892159375,
+    },
+    {
+        "m2": 1,
+        "cm2": 0.0001,
+        "km2": 1e6,
+        "ha": 10000,
+        "ft2": 0.3048**2,
+        "in2": 0.0254**2,
+        "yd2": 0.9144**2,
+        "acre": 4046.8564224,
+    },
+    {"m/s": 1, "km/h": 1 / 3.6, "mph": 0.44704, "knot": 1852 / 3600, "ft/s": 0.3048},
 ]
 ALIASES = {
     "毫米": "mm",
@@ -114,8 +179,62 @@ ALIASES = {
 }
 
 
+for symbol, words in {
+    "nm": "nanometer",
+    "um": "micrometer µm μm micron",
+    "mm": "millimeter",
+    "m": "meter metre",
+    "cm": "centimeter",
+    "km": "kilometer kilometre",
+    "in": "inch inches",
+    "ft": "foot feet",
+    "mi": "mile",
+    "yd": "yard",
+    "g": "gram",
+    "lb": "pound",
+    "kg": "kilogram",
+    "mg": "milligram",
+    "oz": "ounce",
+    "st": "stone",
+    "l": "liter litre",
+    "ml": "milliliter",
+    "gal": "gallon",
+    "pt": "pint",
+    "qt": "quart",
+    "tbsp": "tablespoon",
+    "tsp": "teaspoon",
+    "s": "second sec",
+    "min": "minute",
+    "h": "hour hr",
+    "year": "yr",
+    "ms": "millisecond",
+    "b": "byte",
+    "kb": "kilobyte",
+    "mb": "megabyte",
+    "gb": "gigabyte",
+    "tb": "terabyte",
+    "ha": "hectare",
+    "c": "celsius centigrade",
+    "k": "kelvin",
+    "f": "fahrenheit",
+    "km/h": "kph kmh",
+    "m/s": "mps",
+    "ft/s": "fps",
+    "knot": "kn",
+}.items():
+    for alias in words.split():
+        ALIASES[alias] = symbol
+        ALIASES[alias + "s"] = symbol
+for group in UNITS:
+    for name in group:
+        if len(name) > 2 and name.isalpha():
+            ALIASES.setdefault(name + "s", name)
+
+
 def unit(name):
     name = name.lower().replace("°", "").replace("²", "2").replace("³", "3")
+    if name.startswith(("square ", "sq ")):
+        return unit(name.split(" ", 1)[1]) + "2"
     return ALIASES.get(name, name)
 
 
@@ -135,20 +254,25 @@ def answer(query):
         return None
     try:
         m = re.fullmatch(
-            r"([+-]?(?:\d+\.?\d*|\.\d+))\s*([^\s=→转]+?)\s*(?:->|→|换算成|转为|转|=|\s+to\s+|\s+in\s+)\s*(\S+)",
+            r"(?:convert\s+)?([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)?\s*"
+            r"([\w°µ℃℉/²³]+(?: [\w]+)?)\s*(?:->|→|换算成|转为|转|=|\s+(?:to|in|as|into)\s+)\s*"
+            r"([\w°µ℃℉/²³]+(?: [\w]+)?)",
             text,
             re.I,
         )
         if m:
             n, a, b = m.groups()
-            value = convert(float(n), unit(a), unit(b))
+            value = convert(float(n or 1), unit(a), unit(b))
             if math.isfinite(value):
                 return f"{value:.12g} {b}"
             return None
-        if not query.startswith("=") and not re.search(r"\d\s*[-+*/÷×%^]|\w+\(", text):
+        if not query.startswith("=") and not re.search(
+            r"\d\s*[-+*/÷×%^]|\w+\(|\d!|\b(?:pi|phi)\b|π", text
+        ):
             return None
         text = text.replace("×", "*").replace("÷", "/").replace("^", "**").replace("π", "pi")
-        if not re.fullmatch(r"[\d\s().+\-*/%a-zA-Z]+", text):
+        text = re.sub(r"(?<![\w.])(\d+)!", r"fact(\1)", text)
+        if not re.fullmatch(r"[\d\s().,+\-*/%a-zA-Z]+", text):
             return None
         val = evaluate(ast.parse(text, mode="eval").body)
         return str(val) if type(val) is int else f"{val:.12g}"
