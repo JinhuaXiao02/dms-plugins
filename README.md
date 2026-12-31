@@ -1,4 +1,8 @@
-# DMS 插件
+# NiriFlow Plugins
+
+独立社区项目，面向 Niri 和 DMS。与上游官方及其他同名项目无隶属关系。详见[第三方来源及许可范围](NOTICE.md)。
+
+原仓库地址为 JinhuaXiao02/dms-plugins。升级主项目后运行 `./niriflow migrate` 可备份并迁移旧的插件锁文件、Git 工作目录和来源记录。插件 ID 保持不变。
 
 本仓库维护两个独立的 Dux Modular Shell 插件，使用 DMS 的多插件仓库布局。适用于 DMS 2.2 系列。
 
@@ -9,7 +13,7 @@
 
 ## 安装与迁移
 
-使用 [niri-dms](https://github.com/JinhuaXiao02/niri-dms) 时，完整安装和仅配置安装都会部署两个插件。旧版用户可在主项目目录中单独迁移，保留桌面配置、插件偏好和服务状态。
+使用 [NiriFlow](https://github.com/JinhuaXiao02/niriflow) 时，完整安装和仅配置安装都会部署两个插件。旧版用户可在主项目目录中单独迁移，保留桌面配置、插件偏好和服务状态。
 
 ```bash
 git pull --ff-only
