@@ -8,3 +8,5 @@ Copyright © 2026 NiriFlow contributors. 本仓库中有权独立授权的原创
 - [DMS](https://github.com/duxlabs-dev/dux-shell)、[Niri](https://github.com/niri-wm/niri) 和 Quickshell 由各自项目维护，运行时独立安装。
 - [Lamco RDP Server 1.4.6](https://github.com/lamco-admin/lamco-rdp-server/releases/tag/v1.4.6) 为 Lamco Development LLC 的产品，采用 [Business Source License 1.1 及该版本附加条款](https://github.com/lamco-admin/lamco-rdp-server/blob/v1.4.6/LICENSE)。tools 只提供在用户设备本地校验源码、修改并构建的工具，不提供服务端程序。上游源码、上下文片段和构建产物不因脚本许可而改用 GPL。生产部署前请核对竞争用途、实例数量、使用主体和用途限制。请勿将本地修改版视为上游指定的 Community Edition。
 - 构建过程还修改 Lamco 归档中的 ironrdp-server、xdg-desktop-portal-generic 和 lamco-pipewire。三个 crate 的归档清单均标注 MIT OR Apache-2.0。具体版权和许可见对应版本的源码归档。
+
+- [NiriFlow 搜索](flowSearch) 使用 DMS 启动器接口、SQLite 和独立安装的 ICU（拼音转写）、Poppler（PDF 提取）及 antiword（DOC 提取）。这些外部程序和库保留各自的许可，仓库不分发它们的二进制文件。
