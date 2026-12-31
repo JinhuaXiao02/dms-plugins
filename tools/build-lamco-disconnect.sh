@@ -6,6 +6,7 @@ if (( EUID == 0 || $# != 1 )); then
     echo 'Usage as a regular user: build-lamco-disconnect.sh /path/to/lamco-rdp-server-1.4.6.tar.xz' >&2
     exit 1
 fi
+tools=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 umask 077
 mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
 work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/dms-lamco.XXXXXXXX")
@@ -53,10 +54,13 @@ s = s.replace("if handle.quit(reason).is_err() {", """use ironrdp_pdu::rdp::serv
                             if events.send(ironrdp_server::ServerEvent::Disconnect(info)).is_err() {""")
 p.write_text(s)
 PY
+python3 -I "$tools/lamco-capture.py"
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=12
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_DEBUG=0
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} RUSTFLAGS="-C linker=cc"
 cargo build --frozen --release --bin lamco-rdp-server --no-default-features \
     --features "pam-auth,h264,vaapi,nvenc,vulkan-video,opus-libopus,wayland,libei,wl-clipboard,portal-generic,metrics-server"
 target/release/lamco-rdp-server --version
+grep -aFq 'DMS capture: fresh frame sent' target/release/lamco-rdp-server
+grep -aFq 'Desktop disconnect: Deactivate All queued' target/release/lamco-rdp-server
 echo "Built: $work/target/release/lamco-rdp-server"

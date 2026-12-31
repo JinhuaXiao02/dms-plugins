@@ -11,6 +11,7 @@ jobs:
           persist-credentials: false
       - run: shellcheck tools/*.sh
       - run: python3 -B tests/test_rdp.py
+      - run: rustc --edition 2024 --test tools/capture_gate.rs -o "$RUNNER_TEMP/gate-test" && "$RUNNER_TEMP/gate-test"
       - run: |
           docker run --rm -v "$PWD:/src:ro" -w /src archlinux:base bash -euc '
             pacman -Syu --noconfirm --needed qt6-declarative python >/dev/null

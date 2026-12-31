@@ -16,6 +16,8 @@ for file in "$base" "$drop" "$undo"; do
 done
 [[ $(/usr/bin/lamco-rdp-server --version | head -1) == 'lamco-rdp-server 1.4.6' ]]
 [[ $(target/release/lamco-rdp-server --version | head -1) == 'lamco-rdp-server 1.4.6' ]]
+grep -aFq 'DMS capture: fresh frame sent' target/release/lamco-rdp-server
+grep -aFq 'Desktop disconnect: Deactivate All queued' target/release/lamco-rdp-server
 grep -q 'ProtocolIndependentCode::RpcInitiatedDisconnect,' src/main.rs
 grep -Fq 'Desktop disconnect: Deactivate All queued' vendor/ironrdp-server/src/server.rs
 [[ $(systemctl --user show "$unit" -p LoadState --value) == loaded ]]

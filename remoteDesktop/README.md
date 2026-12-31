@@ -18,13 +18,24 @@
 
 在 Fedora 虚拟机使用 Linux RDM 和启用自动重连的 FreeRDP 验证过，未验证 Android Windows App。客户端仍可能主动重新发起登录。需要禁止所有新连接时请在控制中心关闭服务。
 
-[可选的本地构建脚本](../tools/build-lamco-disconnect.sh) 仅适用于 [1.4.6 的完整源码归档](https://github.com/lamco-admin/lamco-rdp-server/releases/download/v1.4.6/lamco-rdp-server-1.4.6.tar.xz)。安装上游构建依赖后以普通用户执行，参数为归档路径。脚本校验归档，在临时构建目录中只修改 D-Bus 主动断开分支，保留 PAM 认证、加密、监听和服务生命周期。产物受上游许可证约束，本仓库不分发服务端程序。构建脚本不修改系统服务，不会在安装或更新插件时自动执行。
+[可选的本地构建脚本](../tools/build-lamco-disconnect.sh) 仅适用于 [1.4.6 的完整源码归档](https://github.com/lamco-admin/lamco-rdp-server/releases/download/v1.4.6/lamco-rdp-server-1.4.6.tar.xz)。安装上游构建依赖后以普通用户执行，参数为归档路径。脚本校验归档，在临时构建目录中加入主动断开与 Niri 采集恢复修正，保留 PAM 认证、加密、监听和自启设置。产物受上游许可证约束，本仓库不分发服务端程序。构建脚本不修改系统服务，不会在安装或更新插件时自动执行。
 
 可选部署步骤（仅支持原生 1.4.6，先核对脚本和上游许可）：
 
 1. 运行 `tools/build-lamco-disconnect.sh /path/to/lamco-rdp-server-1.4.6.tar.xz`。准备 Rust、C/C++ 编译器、CMake、Clang、NASM、pkg-config 和上游所需的系统开发库。
 2. 在控制中心关闭服务。仅将上一步自己构建的目录传给 `tools/use-lamco-disconnect.sh 构建目录`。脚本配置当前用户的 systemd 覆盖项，保留发行版软件包。然后手动打开服务。
 3. 恢复原版执行 `~/.local/bin/lamco-rdp-rollback`。如果有连接，先断开再执行。发行版版本号变化时，启动器会优先使用发行版程序，应重新检查主动断开的行为。
+
+## Niri 锁屏与显示器重连
+
+在 Niri 下，服务端使用内嵌的 `ext-image-copy-capture` 采集显示器。物理输出消失时，原 Wayland 采集对象会失效。即使客户端仍然连着，旧画面也不能代表当前桌面。
+
+- 修正版按连接器名称跟踪原输出。显示器重新出现时绑定它的新 Wayland 对象，保留同一条 RDP 连接。不会因为外屏断开就自动切到笔记本内屏。
+- 每次 RDP 建连都会刷新活动的采集流。旧采集送来的帧和迟到的回调会被丢弃。采集丢失后暂停键鼠和触控输入，等服务端发出新一代画面后恢复。客户端在等待期间可能仍显示最后一帧。
+- 识别到 Niri 会话时不再通过 logind 自动解锁。RDP 认证通过后，已锁定的桌面仍需要在真实锁屏界面手动解锁。若原连接器一直没有恢复，服务不会改抓其他显示器。
+- 在 Fedora 虚拟机的 DMS 安全锁屏下，分别验证了连接中断开再恢复输出、客户端离线期间切换输出、无输出时连接并等待输出恢复，以及桌面主动断开。可在用户服务日志中查找 `DMS capture:`，对照输出名称、编号和新画面记录。
+
+使用 niri-dms 时，运行 `./install.sh --lamco-only` 也可从旧的主动断开修正版升级。已经运行的旧进程在下次启动时切换，安装器不会强制断开连接。
 
 ## 管理整个服务
 
