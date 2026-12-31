@@ -99,8 +99,15 @@ def load():
     except ERRORS:
         pass
     try:
-        with urlopen(URL, timeout=3) as response:
-            raw = response.read(65537)
+        try:
+            with urlopen(URL, timeout=3) as response:
+                raw = response.read(65537)
+        except (OSError, http.client.HTTPException):
+            # A usable cache is preferable to a long wait on a poor connection.
+            if cached and (dt.datetime.now(dt.timezone.utc).date() - cached[0]).days <= 7:
+                return (*cached, True)
+            with urlopen(URL, timeout=6) as response:
+                raw = response.read(65537)
         current = table(raw)
         if cached and cached[0] > current[0]:
             return (*cached, True)

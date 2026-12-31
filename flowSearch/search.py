@@ -368,6 +368,25 @@ def query(raw, index, standalone=False):
 
 
 def serve():
+    # A slow reference table must never block subsequent local searches.
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+
+    output = Lock()
+
+    def send(packet):
+        with output:
+            print(json.dumps(packet, ensure_ascii=False), flush=True)
+
+    def convert(text, seq):
+        try:
+            results = query(text, [])
+        except (OSError, ValueError, KeyError):
+            results = []
+        send({"seq": seq, "results": results})
+
+    worker = ThreadPoolExecutor(max_workers=1)
+    pending = None
     index = []
     last = -1e9
     check = -1e9
@@ -378,6 +397,12 @@ def serve():
             if not isinstance(packet, dict) or not isinstance(packet.get("text"), str):
                 continue
             request = packet
+            if pending:
+                pending.cancel()
+                pending = None
+            if rates.parse(request["text"].strip()[:400]):
+                pending = worker.submit(convert, request["text"], request["seq"])
+                continue
             now = time.monotonic()
             if now - last > 120:
                 index = app_index()
@@ -400,7 +425,8 @@ def serve():
                 "results": [],
                 "error": "搜索失败，请检查本机搜索设置",
             }
-        print(json.dumps(response, ensure_ascii=False), flush=True)
+        send(response)
+    worker.shutdown()
 
 
 def main():

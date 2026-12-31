@@ -179,6 +179,9 @@ class Search(unittest.TestCase):
         self.assertEqual(search.query("人民币转美元", [])[0]["kind"], "notice")
         path.unlink()
         self.assertEqual(palette.results("人民币转美元", [])[0]["kind"], "notice")
+        get.side_effect = [TimeoutError(), io.BytesIO(xml)]
+        self.assertEqual(search.query("100人民币转美元", [])[0]["target"], "15.00 USD")
+        self.assertEqual(get.call_args.kwargs["timeout"], 6)
         docs.change("option", "currency", "false")
         get.reset_mock()
         self.assertEqual(search.query("人民币转美元", [])[0]["kind"], "settings")
