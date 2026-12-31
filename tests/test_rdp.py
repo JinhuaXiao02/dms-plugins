@@ -135,10 +135,40 @@ class TestRdp(unittest.TestCase):
     @patch.object(rdp.time, "sleep")
     def test_disconnect_error_never_stops_service(self, _sleep):
         self.running, self.clients = True, 1
-        for self.disconnect_mode in ["refuse", "timeout"]:
-            self.assertIn("error", rdp.dispatch("disconnect", self.client_id))
+        self.disconnect_mode = "refuse"
+        self.assertIn("error", rdp.dispatch("disconnect", self.client_id))
+        self.disconnect_mode = "timeout"
+        with patch.object(rdp.time, "monotonic", side_effect=[0, 1, 36]):
+            result = rdp.dispatch("disconnect", self.client_id)
+        self.assertIn("warning", result)
+        self.assertNotIn("error", result)
+        self.assertEqual(self.requests, [self.client_id, self.client_id])
         self.assertEqual(self.changes, [])
         self.assertTrue(self.running)
+
+    def test_slow_disconnect_is_not_a_failure(self):
+        for duration in (5.0, 5.9, 25.1):
+            with self.subTest(duration=duration):
+                self.running, self.clients = True, 1
+                self.disconnect_mode = "slow"
+                self.requests.clear()
+                elapsed = 0.0
+
+                def sleep(delay):
+                    nonlocal elapsed
+                    elapsed += delay
+                    if elapsed >= duration:
+                        self.clients = 0
+
+                with patch.object(rdp.time, "sleep", side_effect=sleep), \
+                        patch.object(rdp.time, "monotonic", side_effect=lambda: elapsed):
+                    result = rdp.dispatch("disconnect", self.client_id)
+                self.assertEqual(self.requests, [self.client_id])
+                self.assertEqual(result["clients"], 0)
+                self.assertNotIn("error", result)
+                self.assertNotIn("warning", result)
+                self.assertTrue(result["running"] and result["listening"])
+                self.assertLess(elapsed, duration + 1.01)
 
     def test_bar_and_control_center(self):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())

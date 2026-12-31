@@ -16,6 +16,31 @@ echo 'cfd616713a2577c44e530fee3fb76ba4663bb4585e55021efd7aebc5795c6d6c  source.t
 tar -xJf source.tar.xz --strip-components=1
 python3 - <<'PY'
 from pathlib import Path
+import hashlib
+import json
+
+# Match FreeRDP's peer.Close order for an administrative disconnect only.
+# Never deactivate during a session takeover or a failed login.
+crate = Path("vendor/ironrdp-server")
+p = crate / "src/server.rs"
+manifest = crate / ".cargo-checksum.json"
+checks = json.loads(manifest.read_text())
+if checks["files"]["src/server.rs"] != hashlib.sha256(p.read_bytes()).hexdigest():
+    raise SystemExit("Unexpected vendored server source")
+s = p.read_text()
+marker = "ServerEvent::Disconnect(error) => {"
+if s.count(marker) != 1:
+    raise SystemExit("Unexpected disconnect handler")
+p.write_text(s.replace(marker, marker + """
+                    if error == ErrorInfo::ProtocolIndependentCode(ProtocolIndependentCode::RpcInitiatedDisconnect) {
+                        deactivate_all(io_channel_id, user_channel_id, writer).await?;
+                        tracing::info!(errinfo = conn.client_supports_errinfo, "Desktop disconnect: Deactivate All queued");
+                    }"""))
+
+# Record only the edited source in the verified archive's vendor manifest.
+checks["files"]["src/server.rs"] = hashlib.sha256(p.read_bytes()).hexdigest()
+manifest.write_text(json.dumps(checks))
+
 p = Path("src/main.rs")
 s = p.read_text()
 if s.count("let handle = server.rdp_handle();") != 1 or s.count("if handle.quit(reason).is_err() {") != 1:

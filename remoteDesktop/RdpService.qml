@@ -20,6 +20,7 @@ Singleton {
     readonly property bool sharing: running && state.clients > 0
     readonly property bool confirming: confirmation.running
     readonly property string summary: {
+        if (operation === "disconnect" || queued === "disconnect") return "正在断开连接…";
         if (busy) return "正在切换…";
         if (confirming) return "再次点击确认关闭";
         if (problem && state.available === undefined) return "读取失败";
@@ -84,7 +85,10 @@ Singleton {
         } else if (action === "disconnect") {
             if (result.error) ToastService.showError("未能断开远程连接", result.error);
             else if (result.warning) ToastService.showWarning("远程桌面", result.warning);
-            else ToastService.showInfo("已断开当前连接", "远程桌面仍允许新连接");
+            else {
+                ToastService.showInfo("已断开当前连接", "远程桌面仍允许新连接");
+                reconnectWatch.restart();
+            }
         } else if (action !== "status") {
             if (problem) ToastService.showError("远程桌面", problem);
             else ToastService.showInfo("远程桌面", action === "enable" || action === "disable"
@@ -98,6 +102,18 @@ Singleton {
         else if (action !== "status") settle.restart();
     }
 
+    // A fresh login is distinct from a failed disconnect. Report it once,
+    // without assuming who initiated it or disconnecting it automatically.
+    onSharingChanged: {
+        if (sharing && reconnectWatch.running) {
+            reconnectWatch.stop();
+            ToastService.showWarning("远程桌面", "断开后检测到新连接，客户端可能已自动重连");
+        }
+    }
+    Timer {
+        id: reconnectWatch
+        interval: 20000
+    }
     onWatchingChanged: {
         if (watching) request("status");
         else confirmation.stop();

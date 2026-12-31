@@ -53,15 +53,26 @@ def disconnect(expected):
                 "DisconnectClient", "ss", expected, "Disconnected by desktop user")
     if reply != "b true":
         return dict(status(), error="Lamco 未接受断开请求")
-    # The reply only confirms queueing, not that the client is gone.
-    for _ in range(16):
-        time.sleep(0.15)
-        if expected not in connections():
+    # The reply only confirms queueing. Clients on slow links can take tens
+    # of seconds to close. Observe the original ID, never resend the command.
+    deadline = time.monotonic() + 35
+    delay = 0.15
+    while True:
+        time.sleep(delay)
+        try:
+            remaining = connections()
+        except (OSError, RuntimeError, ValueError, TypeError, IndexError, KeyError, subprocess.TimeoutExpired):
+            remaining = None
+        if remaining is not None and expected not in remaining:
             after = status()
-            if after["clients"] > 0:
+            if remaining or after["clients"] > 0:
                 after["warning"] = "原连接已断开，检测到新连接"
+            elif not after["running"]:
+                after["warning"] = "原连接已结束，远程桌面服务已停止"
             return after
-    return dict(status(), error="尚未确认连接已断开，请检查当前状态")
+        if time.monotonic() >= deadline:
+            return dict(status(), warning="断开请求已提交，仍未确认结果，请检查连接状态")
+        delay = min(1.0, delay * 2)
 
 
 def status():

@@ -10,9 +10,13 @@
 
 通过用户 D-Bus 监听连接变化，使用 `busctl` 查询连接 ID 并向 Lamco 发出 `DisconnectClient`。插件不显示客户端地址或用户名。无法确认唯一的当前连接、连接已经更换或断开失败时，不会改用停止服务或踢掉后续新连接。建议安装 `gdbus` 以实时接收信号，缺少它时使用定时查询。
 
+点击后，插件只提交一次断开请求，按原连接 ID 等待确认，最长约 35 秒。仍未确认时会提示检查状态。确认后 20 秒内若监测到新连接，插件会提示可能发生了自动重连，不会直接断开新连接。
+
 ### 让客户端识别主动断开
 
-原版 Lamco 1.4.6 的管理接口只关闭传输。部分开启自动重连的客户端会立即连回来。解决方法是关闭客户端的自动重连，或使用能发送 `ERRINFO_RPC_INITIATED_DISCONNECT` 的服务端。这个标准通知让支持它的客户端结束本次会话，不能阻止对方另行发起连接。需要禁止所有新连接时请在控制中心关闭服务。
+原版 Lamco 1.4.6 的管理接口只关闭传输。部分开启自动重连的客户端会立即连回来。本地构建版对管理接口主动断开采用 [FreeRDP 的关闭顺序](https://github.com/FreeRDP/FreeRDP/blob/3.33.1/libfreerdp/core/peer.c#L1240-L1255)。先发送 `Deactivate All`，在客户端声明支持时发送 `ERRINFO_RPC_INITIATED_DISCONNECT`，最后发送 MCS 断开通知。升级插件本身不会替换服务端。
+
+在 Fedora 虚拟机使用 Linux RDM 和启用自动重连的 FreeRDP 验证过，未验证 Android Windows App。客户端仍可能主动重新发起登录。需要禁止所有新连接时请在控制中心关闭服务。
 
 [可选的本地构建脚本](../tools/build-lamco-disconnect.sh) 仅适用于 [1.4.6 的完整源码归档](https://github.com/lamco-admin/lamco-rdp-server/releases/download/v1.4.6/lamco-rdp-server-1.4.6.tar.xz)。安装上游构建依赖后以普通用户执行，参数为归档路径。脚本校验归档，在临时构建目录中只修改 D-Bus 主动断开分支，保留 PAM 认证、加密、监听和服务生命周期。产物受上游许可证约束，本仓库不分发服务端程序。构建脚本不修改系统服务，不会在安装或更新插件时自动执行。
 

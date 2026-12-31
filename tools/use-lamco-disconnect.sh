@@ -17,6 +17,7 @@ done
 [[ $(/usr/bin/lamco-rdp-server --version | head -1) == 'lamco-rdp-server 1.4.6' ]]
 [[ $(target/release/lamco-rdp-server --version | head -1) == 'lamco-rdp-server 1.4.6' ]]
 grep -q 'ProtocolIndependentCode::RpcInitiatedDisconnect,' src/main.rs
+grep -Fq 'Desktop disconnect: Deactivate All queued' vendor/ironrdp-server/src/server.rs
 [[ $(systemctl --user show "$unit" -p LoadState --value) == loaded ]]
 [[ $(systemctl --user show "$unit" -p ActiveState --value) == inactive ]] || {
     echo '请先在控制中心关闭远程桌面，再安装用户级覆盖配置。' >&2
