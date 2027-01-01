@@ -22,6 +22,10 @@ for name in ("displayOutput", "remoteDesktop", "flowSearch"):
         entry = (folder / manifest[field]).resolve()
         if not entry.is_relative_to(folder) or not entry.is_file():
             raise SystemExit(f"Invalid {field} in {name}")
+    for role, filename in manifest.get("components", {}).items():
+        component = (folder / filename).resolve()
+        if not component.is_relative_to(folder.resolve()) or not component.is_file():
+            raise SystemExit(f"Invalid {role} in {name}")
     for path in sorted(folder.rglob("*.qml")):
         subprocess.run([formatter, str(path)], check=True, stdout=subprocess.DEVNULL)
     print(name, "OK")

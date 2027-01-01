@@ -13,8 +13,10 @@ import sys
 import time
 import tempfile
 import shlex
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dms_bridge
 import documents as docs
 import quick
 import rates
@@ -224,7 +226,7 @@ def matches(query, labels, fuzzy="loose"):
     return score
 
 
-def launchers(text, mode, index, fuzzy="loose"):
+def launchers(text, mode, index, fuzzy="loose", extra=None):
     result = []
     if mode in ("app", "all") and text:
         for id_, name, labels, aliases, *context in index:
@@ -232,6 +234,8 @@ def launchers(text, mode, index, fuzzy="loose"):
             score = matches(text, (*aliases, *labels.split(), id_.casefold(), labels, english), fuzzy)
             if context and len(text) >= 2 and all(word in context[0] for word in text.split()):
                 score = max(score, 48)
+            if extra:
+                score = max(score, extra.get(id_, 0))
             if score and (
                 mode == "app" or (text not in name.casefold() and text not in id_.casefold())
             ):
@@ -270,7 +274,7 @@ def query(raw, index, standalone=False):
         return [
             item(
                 "搜索 " + tail,
-                "网页 · " + head + " · 按回车打开浏览器",
+                "回车后发送至 " + urlsplit(data["engines"][head]).hostname,
                 "public",
                 "url",
                 quick.url(data["engines"][head], tail),
@@ -291,10 +295,15 @@ def query(raw, index, standalone=False):
     if text.startswith("="):
         return []
     mode = MODES.get(head, "all") if tail or head == "win" else "all"
-    term = (tail if mode != "all" else text).casefold()
+    return scoped(tail if mode != "all" else text, mode, index, data, standalone)
+
+
+def scoped(text, mode, index, data, standalone=True):
+    term = text.casefold()
     prefs = data["launcher"]
     if mode in ("app", "w"):
-        return launchers(term, mode, index, prefs["fuzzy"])[:30]
+        extra = dms_bridge.pinyin(term) if standalone and mode == "app" else None
+        return launchers(term, mode, index, prefs["fuzzy"], extra)[:30]
     if (mode != "all" or docs.path_query(text)) and not any(
         scope != "exclude" for scope in data["folders"].values()
     ):
@@ -321,7 +330,7 @@ def query(raw, index, standalone=False):
         limit = 3 * prefs["files"] if standalone else (4 if mode == "all" else 20)
         paths = docs.find(
             data["folders"],
-            tail if mode != "all" else text,
+            text,
             mode,
             limit,
             data["hidden"],

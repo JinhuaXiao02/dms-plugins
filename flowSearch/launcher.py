@@ -22,6 +22,8 @@ if __name__ == "__main__":
     os.environ["GDK_BACKEND"] = "wayland"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import appearance as look
+import dms_bridge
 import documents as docs
 import palette
 import search
@@ -41,36 +43,20 @@ except ImportError:
     GioUnix = Gio
 
 
-CSS = """
-window {background: transparent; color: #ebedf7;}
-#panel {background: #20212b; border-radius: 22px; border: 1px solid #525463;
-        box-shadow: 0 10px 36px alpha(black,0.42); padding: 8px;}
-#query {background: none; color: #f5f5fc; border: none; box-shadow: none;
-        font-size: 21px; padding: 8px 0; outline: none; min-height: 38px;}
-#query text, #query text:focus {background: transparent; outline: none; box-shadow: none;}
-#query placeholder {color: #a7a8b8;}
-#header {padding: 0 12px;}
-#header image {color: #c3c6e5;}
-#header button {background: transparent; border: 0; box-shadow: none; padding: 6px;}
-#header button:hover {background: #373948;}
-list {background: transparent;}
-row {padding: 8px 14px; border-radius: 13px; color: #eeeff8;}
-row:hover {background: #343644;}
-row:selected, row:selected:hover {background: @selected; color: @selected_fg;}
-row .title {font-weight: 600; font-size: 15px;}
-row .note {font-size: 12px; opacity: 0.80;}
-#hint {color: #c0c2d2; font-size: 12px; padding: 9px 13px 4px 13px;}
-separator {background: #3b3c49; margin: 2px 8px 6px;}
-"""
-ICONS = {
-    "app": "application-x-executable",
-    "window": "focus-windows-symbolic",
-    "tab": "preferences-system-symbolic",
-    "settings": "preferences-system-symbolic",
-    "copy": "accessories-calculator",
-    "command": "utilities-terminal",
-    "url": "web-browser",
-}
+def symbol(name, color, size=18):
+    icon = Gio.BytesIcon.new(GLib.Bytes.new(look.svg(name, color, size)))
+    return Gtk.Image(gicon=icon, pixel_size=size, valign=Gtk.Align.CENTER)
+
+
+def empty(box):
+    while box.get_first_child():
+        box.remove(box.get_first_child())
+
+
+def small(text, style):
+    widget = Gtk.Label(label=text)
+    widget.add_css_class(style)
+    return widget
 
 
 def spawn(args, **kw):
@@ -123,6 +109,15 @@ def activate(row, action):
         info = desktop(row)
         if not info or not info.launch([], None):
             raise ValueError("应用启动失败")
+    elif kind == "clip":
+        dms_bridge.copy_clip(target)
+    elif kind == "clipboard":
+        spawn(["dms", "ipc", "call", "clipboard", "open"])
+    elif kind == "setting":
+        if dms_bridge.shell("navigate", target) != "OK":
+            spawn(["dms", "ipc", "call", "settings", "open"])
+    elif kind == "settings_search":
+        spawn(["dms", "ipc", "call", "spotlight", "openQuery", "? " + target])
     elif kind == "copy":
         spawn(["wl-copy", "--", target])
     elif kind == "window" and target.isdigit():
@@ -174,6 +169,10 @@ class Launcher(Gtk.Application):
         self.current = ""
         self.rows = []
         self.ready = False
+        self.scope = "all"
+        self.compact = False
+        self.filters = {}
+        self.job = (0, "", "all")
 
     def do_command_line(self, line):
         args = line.get_arguments()[1:]
@@ -192,8 +191,11 @@ class Launcher(Gtk.Application):
         if not self.window:
             self.activate()
         if self.window and parameter:
+            self.scope = "all"
+            self.update_filters()
             self.entry.set_text(parameter.unpack()[:400])
             self.entry.set_position(-1)
+            self.changed(self.entry)
 
     def do_activate(self):
         if self.window:
@@ -207,7 +209,29 @@ class Launcher(Gtk.Application):
             self.quit()
             return
         provider = Gtk.CssProvider()
-        css = CSS.replace("@selected_fg", prefs["foreground"]).replace("@selected", prefs["selection"])
+        self.prefs = prefs
+        self.theme = look.colors(prefs)
+        css = look.stylesheet(self.theme)
+        self.tones = {}
+        for name, dark, light in [
+            ("ai", "#c3abff", "#6339bc"),
+            ("play", "#ffa5b6", "#a1264c"),
+            ("sheet", "#8bdfbf", "#106d4e"),
+            ("pdf", "#f79d95", "#ab3528"),
+            ("files", "#f5c87d", "#975600"),
+            ("web", "#8ed7ff", "#006998"),
+            ("doc", "#98b9ff", "#365aaa"),
+            ("code", "#79dfc1", "#147360"),
+            ("picture", "#f3a3d0", "#983b74"),
+            ("w", "#b4a8ff", "#6552b6"),
+            ("clip", "#ffc48a", "#984c14"),
+            ("fx", "#89dfbe", "#156e55"),
+        ]:
+            tone = dark if self.theme["dark"] else light
+            self.tones[name] = tone
+            css += f".tile.{name} {{background: alpha({tone},.14);}}\n"
+        css += ".tile.base {background: alpha(" + self.theme["accent"] + ",.14);}"
+
         provider.load_from_data(css.encode())
         Gtk.StyleContext.add_provider_for_display(
             display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
@@ -224,6 +248,7 @@ class Launcher(Gtk.Application):
             Layer.set_anchor(win, edge, True)
         surface = Gtk.Overlay()
         backdrop = Gtk.Box()
+        backdrop.set_name("veil")
         click = Gtk.GestureClick()
         click.connect("pressed", lambda *_: self.quit())
         backdrop.add_controller(click)
@@ -234,23 +259,41 @@ class Launcher(Gtk.Application):
         )
         panel.set_name("panel")
         surface.add_overlay(panel)
-        bar = Gtk.Box(spacing=12)
+        bar = Gtk.Box(spacing=13)
         bar.set_name("header")
         if prefs["iconSize"]:
-            bar.append(Gtk.Image(icon_name="system-search-symbolic", pixel_size=prefs["iconSize"]))
+            bar.append(symbol("search", self.theme["accent"], prefs["iconSize"]))
         self.entry = Gtk.Entry(
-            placeholder_text=prefs["placeholder"], hexpand=True, max_length=400, has_frame=False
+            placeholder_text=prefs["placeholder"],
+            hexpand=True,
+            max_length=400,
+            has_frame=False,
+            width_chars=4,
         )
         self.entry.set_name("query")
         self.entry.connect("changed", self.changed)
         self.entry.connect("activate", lambda *_: self.choose())
         bar.append(self.entry)
-        settings = Gtk.Button(
-            icon_name="emblem-system-symbolic", tooltip_text="搜索设置与目录", valign=Gtk.Align.CENTER
+        controls = Gtk.Box(spacing=3, valign=Gtk.Align.CENTER)
+        self.clear_button = self.tool(controls, "close", "清空", lambda: self.entry.set_text(""))
+        self.clear_button.set_visible(False)
+        self.clip_button = self.tool(
+            controls, "clip", "剪贴板  Ctrl+Shift+V", lambda: self.filter("clip")
         )
-        settings.connect("clicked", lambda *_: self.settings())
-        bar.append(settings)
+        self.emoji_button = self.tool(controls, "emoji", "表情  Ctrl+.", self.emoji)
+        controls.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        self.tool(controls, "gear", "搜索设置  Ctrl+,", self.settings)
+        bar.append(controls)
         panel.append(bar)
+        self.scopes = Gtk.Box(spacing=4)
+        self.scopes.set_name("scopes")
+        for number, (key, title) in enumerate(look.SCOPE, 1):
+            button = Gtk.Button(focusable=False, tooltip_text=f"{title}  Ctrl+{number}")
+            button.connect("clicked", lambda _, k=key: self.filter(k))
+            self.scopes.append(button)
+            self.filters[key] = button
+        panel.append(self.scopes)
+        self.update_filters()
         self.rule = Gtk.Separator()
         panel.append(self.rule)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True)
@@ -259,19 +302,35 @@ class Launcher(Gtk.Application):
         self.scroll = Gtk.ScrolledWindow(
             propagate_natural_height=True, hscrollbar_policy=Gtk.PolicyType.NEVER
         )
+        self.scroll.set_name("results")
         self.scroll.set_child(self.list)
         panel.append(self.scroll)
-        self.status = label("", "note")
-        self.status.set_name("hint")
-        panel.append(self.status)
+        self.message = label("", "sub")
+        self.message.set_name("message")
+        self.message.set_xalign(0.5)
+        panel.append(self.message)
+        self.bottom_rule = Gtk.Separator()
+        panel.append(self.bottom_rule)
+        self.footer = Gtk.Box(spacing=16)
+        self.footer.set_name("footer")
+        self.status = label("", "count")
+        self.footer.append(self.status)
+        self.hints = Gtk.Box(spacing=17)
+        self.footer.append(self.hints)
+        panel.append(self.footer)
         self.render(0, [])
 
         def resize(*_):
             w, h = surface.get_width(), surface.get_height()
             if w and h:
-                panel.set_size_request(min(704, max(200, w - 40)), -1)
-                panel.set_margin_top(max(14, int(h * 0.17)))
-                self.scroll.set_max_content_height(max(80, min(474, int(h * 0.8) - 125)))
+                compact = w < 640
+                if self.compact != compact:
+                    self.compact = compact
+                    self.update_filters()
+                panel.set_size_request(min(710, max(240, w - 36)), -1)
+                panel.set_margin_top(max(14, int(h * 0.185)))
+                visible_rows = max(1, min(7, (int(h * 0.79) - 206) // 60))
+                self.scroll.set_max_content_height(visible_rows * 60)
 
         # A layer has its actual monitor size only once the compositor configures it.
         def mapped(*_):
@@ -338,6 +397,86 @@ class Launcher(Gtk.Application):
         # If the compositor doesn't send enter, let it choose its active output.
         GLib.timeout_add(100, show)
 
+    def tool(self, box, icon, title, callback):
+        btn = Gtk.Button(
+            child=symbol(icon, self.theme["muted"], 19), tooltip_text=title, focusable=False
+        )
+        btn.connect("clicked", lambda *_: callback())
+        box.append(btn)
+        return btn
+
+    def update_filters(self):
+        for key, title in look.SCOPE:
+            btn = self.filters[key]
+            active = key == self.scope
+            if active:
+                btn.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+            body = Gtk.Box(spacing=7)
+            body.append(symbol(key, self.theme["accent" if active else "muted"], 16))
+            if not self.compact or active:
+                body.append(Gtk.Label(label=title))
+            btn.set_child(body)
+        self.scopes.set_visible(self.scope != "clip")
+        if self.scope == "clip":
+            self.clip_button.add_css_class("active")
+        else:
+            self.clip_button.remove_css_class("active")
+        self.entry.set_placeholder_text(
+            {
+                "settings": "搜索 DMS 设置",
+                "clip": "搜索剪贴板历史",
+                "app": "搜索应用或输入拼音",
+                "files": "搜索文件与文件夹",
+                "w": "搜索已打开的窗口",
+                "web": "输入网页搜索内容",
+                "doc": "在文档正文中查找",
+            }.get(self.scope, self.prefs["placeholder"])
+        )
+
+    def filter(self, scope):
+        before = self.scope
+        self.scope = "all" if scope == before else scope
+        self.update_filters()
+        if "clip" in (before, self.scope) or any(r["kind"] == "clip" for r in self.rows):
+            self.entry.set_text("")
+        self.entry.grab_focus()
+        self.entry.set_position(-1)
+        self.entry.select_region(-1, -1)
+        self.changed(self.entry)
+
+    def emoji(self):
+        # Prefer an enabled DMS Emoji Launcher; stock DMS 2.2 has no emoji IPC.
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        if (config / "dms/plugins/emojiLauncher").is_dir():
+            try:
+                cmd = ["dms", "ipc", "call", "emojiLauncher", "open"]
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=0.8)
+                if proc.returncode == 0 and "EMOJI_LAUNCHER_OPEN_SUCCESS" in proc.stdout:
+                    self.quit()
+                    return
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if not hasattr(self, "picker"):
+            settings = Gtk.Settings.get_default()
+            if settings.find_property("gtk-interface-color-scheme"):
+                scheme = Gtk.InterfaceColorScheme
+                settings.set_property(
+                    "gtk-interface-color-scheme", scheme.DARK if self.theme["dark"] else scheme.LIGHT
+                )
+            else:
+                settings.set_property("gtk-application-prefer-dark-theme", self.theme["dark"])
+            self.picker = Gtk.EmojiChooser()
+            self.picker.set_parent(self.emoji_button)
+            self.picker.connect("emoji-picked", self.pick)
+            self.picker.connect("closed", lambda *_: self.entry.grab_focus())
+        self.picker.popup()
+
+    def pick(self, _, character):
+        spawn(["wl-copy", "--", character])
+        self.quit()
+
     def settings(self):
         spawn(["dms", "ipc", "call", "settings", "openWith", "plugin:flowSearch"])
         self.quit()
@@ -345,14 +484,18 @@ class Launcher(Gtk.Application):
     def changed(self, entry):
         self.generation += 1
         self.ready = False
-        self.current = entry.get_text().strip()
-        if not self.current:
+        self.confirmed_gen = None
+        raw = entry.get_text()
+        self.current = raw.strip()
+        self.clear_button.set_visible(bool(raw))
+        if not self.current and self.scope not in ("w", "clip", "web", "settings"):
             self.render(self.generation, [])
             return
         GLib.timeout_add(48, self.request, self.generation)
 
     def request(self, gen):
         if gen == self.generation:
+            self.job = (gen, self.current, self.scope)
             self.pending.set()
         return False
 
@@ -364,9 +507,10 @@ class Launcher(Gtk.Application):
             pass
         while self.pending.wait():
             self.pending.clear()
-            gen = self.generation
-            text = self.current
-            if search.rates.parse(text):
+            gen, text, scope = self.job
+            if gen != self.generation:
+                continue
+            if scope == "all" and search.rates.parse(text):
                 GLib.idle_add(self.render, gen, [], "正在查询欧洲央行参考汇率…")
 
                 def convert(seq, query):
@@ -382,7 +526,7 @@ class Launcher(Gtk.Application):
                 threading.Thread(target=convert, args=(gen, text), daemon=True).start()
                 continue
             try:
-                result = palette.results(text, index)
+                result = palette.results(text, index, scope)
                 GLib.idle_add(self.render, gen, result)
             except (OSError, ValueError, docs.sqlite3.Error):
                 GLib.idle_add(self.render, gen, [], "暂时无法搜索，请检查配置或更新索引")
@@ -390,65 +534,109 @@ class Launcher(Gtk.Application):
     def render(self, gen, items, message=""):
         if gen != self.generation:
             return False
-        while self.list.get_first_child():
-            self.list.remove(self.list.get_first_child())
+        empty(self.list)
         self.rows = items
-        self.scroll.set_visible(bool(items))
-        self.rule.set_visible(bool(self.current))
-        self.status.set_visible(bool(self.current))
-        self.status.set_text(message or "未找到结果")
+        filled = bool(items)
+        active = filled or bool(self.current) or self.scope in ("w", "clip", "web", "settings")
+        self.scroll.set_visible(filled)
+        self.rule.set_visible(active)
+        self.bottom_rule.set_visible(filled)
+        self.footer.set_visible(filled)
+        self.message.set_visible(active and not filled)
+        self.message.set_text(
+            message or ("剪贴板中没有匹配项" if self.scope == "clip" else "没有匹配的结果")
+        )
         for row in items:
-            line = Gtk.Box(spacing=14)
-            kind = row["kind"]
-            icon = Gtk.Image(
-                icon_name=ICONS.get(
-                    kind, "folder" if row["icon"] == "material:folder" else "text-x-generic"
-                ),
-                pixel_size=31,
-            )
-            if kind == "app":
-                app = desktop(row)
-                if app and app.get_icon():
-                    icon.set_from_gicon(app.get_icon())
-            if kind == "url":
-                browser = Gio.AppInfo.get_default_for_uri_scheme(urlsplit(row["target"]).scheme)
-                if browser and browser.get_icon():
-                    icon.set_from_gicon(browser.get_icon())
-            if kind == "local" and row["icon"] != "material:folder":
-                mime, _ = Gio.content_type_guess(row["name"], None)
-                icon.set_from_gicon(Gio.content_type_get_icon(mime))
-            line.append(icon)
-            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-            info.append(label(row["name"], "title"))
-            comment = row["comment"]
-            if kind == "local":
-                comment = comment.replace(" · " + str(Path.home()) + "/", " · ~/")
-            info.append(label(comment, "note"))
-            line.append(info)
-            self.list.append(line)
+            self.list.append(self.result_row(row))
         self.ready = True
         if items:
             self.list.select_row(self.list.get_row_at_index(0))
             self.scroll.get_vadjustment().set_value(0)
         return False
 
+    def result_row(self, row):
+        line = Gtk.Box(spacing=14)
+        kind = row["kind"]
+        glyph, title = look.describe(row)
+        tile = Gtk.Box(hexpand=False, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        tile.add_css_class("tile")
+        logo = None
+        if kind == "app":
+            app = desktop(row)
+            logo = app.get_icon() if app else None
+        elif kind == "url" and not row.get("engine"):
+            browser = Gio.AppInfo.get_default_for_uri_scheme(urlsplit(row["target"]).scheme)
+            logo = browser.get_icon() if browser else None
+        if logo:
+            image = Gtk.Image(gicon=logo, pixel_size=30)
+        else:
+            tile.add_css_class(glyph if glyph in self.tones else "base")
+            image = symbol(glyph, self.tones.get(glyph, self.theme["accent"]), 21)
+        image.set_hexpand(True)
+        image.set_halign(Gtk.Align.CENTER)
+        tile.append(image)
+        line.append(tile)
+        info = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=3, valign=Gtk.Align.CENTER, hexpand=True
+        )
+        info.append(label(row["name"], "value" if kind == "copy" else "name"))
+        comment = row["comment"]
+        if kind in ("local", "app", "window"):
+            comment = comment.partition(" · ")[2] or comment
+        if kind == "local":
+            comment = comment.replace(str(Path.home()) + "/", "~/", 1)
+        if kind == "copy" and glyph != "fx":
+            comment = self.current.removeprefix("=").strip()
+        sub = label(comment, "sub")
+        if kind == "local" and not row.get("snippet"):
+            sub.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        info.append(sub)
+        line.append(info)
+        line.append(small(title, "kind"))
+        return line
+
     def hint(self, _, row):
         if not row or row.get_index() >= len(self.rows):
             return
-        kind = self.rows[row.get_index()]["kind"]
-        self.status.set_text(
-            {
-                "local": "↵ 打开     Ctrl+↵ 所在目录     Alt+↵ 属性     Ctrl+C 复制     Ctrl+Shift+C 复制路径",
-                "command": "↵ 后台运行     Ctrl+↵ 在终端运行",
-                "copy": "↵ 复制结果",
-            }.get(kind, "↑ ↓ 选择     ↵ 打开     Esc 关闭")
-        )
+        item = self.rows[row.get_index()]
+        kind = item["kind"]
+        self.status.set_text(f"{row.get_index() + 1} / {len(self.rows)}")
+        empty(self.hints)
+        actions = {
+            "copy": [("↵", "复制结果")],
+            "clip": [("↵", "复制")],
+            "command": [("Ctrl ↵", "在终端运行"), ("↵", "后台运行")],
+            "local": [("Ctrl C", "复制"), ("Alt ↵", "属性"), ("Ctrl ↵", "所在目录"), ("↵", "打开")],
+            "window": [("↵", "切换窗口")],
+            "prefix": [("↵", "选择")],
+            "notice": [],
+            "emoji": [("↵", "选择表情")],
+        }.get(kind, [("↵", "打开")])
+        if item.get("icon") == "material:folder":
+            actions = [("Tab", "补全"), *actions[1:]]
+        if len(actions) < 3:
+            actions = [("↑ ↓", "选择"), *actions]
+        for key, title in actions[-2:] if self.compact else actions:
+            group = Gtk.Box(spacing=6)
+            group.append(small(key, "keycap"))
+            group.append(small(title, "action"))
+            self.hints.append(group)
 
     def choose(self, action="open", index=None):
         selected = self.list.get_selected_row()
         if not self.ready or (index is None and not selected):
             return
         row = self.rows[index if index is not None else selected.get_index()]
+        if row["kind"] == "emoji":
+            self.emoji()
+            return
+        if row["kind"] == "prefix":
+            self.scope = "all"
+            self.update_filters()
+            self.entry.set_text(row["target"] + " ")
+            self.entry.grab_focus()
+            self.entry.set_position(-1)
+            return
         if row["kind"] == "notice":
             return
         if row["kind"] == "command" and action == "open" and not self.confirmed():
@@ -456,6 +644,7 @@ class Launcher(Gtk.Application):
         try:
             activate(row, action)
         except (OSError, ValueError, GLib.Error, subprocess.SubprocessError) as error:
+            empty(self.hints)
             self.status.set_text("操作失败 · " + str(error))
             return
         self.quit()
@@ -464,6 +653,7 @@ class Launcher(Gtk.Application):
         if getattr(self, "confirmed_gen", None) == self.generation:
             return True
         self.confirmed_gen = self.generation
+        empty(self.hints)
         self.status.set_text("再按一次 Enter 确认后台运行，或按 Esc 取消")
         return False
 
@@ -471,6 +661,17 @@ class Launcher(Gtk.Application):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
+        if getattr(self, "picker", None) and self.picker.get_visible():
+            return False
+        if ctrl and Gdk.KEY_1 <= key <= Gdk.KEY_7:
+            self.filter(look.SCOPE[key - Gdk.KEY_1][0])
+            return True
+        if ctrl and shift and key in (Gdk.KEY_v, Gdk.KEY_V):
+            self.filter("clip")
+            return True
+        if ctrl and key == Gdk.KEY_period:
+            self.emoji()
+            return True
         if key == Gdk.KEY_Escape:
             self.quit()
             return True

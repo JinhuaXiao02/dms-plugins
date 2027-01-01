@@ -187,8 +187,8 @@ PluginSettings {
                 {key: "iconSize", caption: "搜索图标大小（0 隐藏，最大 40）"},
                 {key: "apps", caption: "应用结果上限（1–30）"},
                 {key: "files", caption: "文件结果上限（1–30）"},
-                {key: "selection", caption: "选中背景色（#RRGGBB）"},
-                {key: "foreground", caption: "选中文字色（#RRGGBB）"}
+                {key: "selection", caption: "选中背景色（auto 或 #RRGGBB）"},
+                {key: "foreground", caption: "选中文字色（auto 或 #RRGGBB）"}
             ]
             delegate: RowLayout {
                 id: field

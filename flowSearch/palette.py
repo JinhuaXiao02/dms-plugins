@@ -13,6 +13,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
+import dms_bridge
 import documents as docs
 import quick
 import search
@@ -160,11 +161,78 @@ def rank(rows, data):
     )
 
 
-def results(text, index):
+ENGINE_NAMES = {
+    "gpt": "ChatGPT",
+    "cl": "Claude",
+    "yt": "YouTube",
+    "gh": "GitHub",
+    "web": "默认搜索",
+    "bd": "百度",
+    "g": "Google",
+    "wiki": "维基百科",
+}
+
+
+def clip_results(text):
+    items = dms_bridge.clipboard(text)
+    if items is None:
+        return [search.item("打开 DMS 剪贴板", "剪贴板服务未响应", "content_paste", "clipboard", "")]
+    return items
+
+
+def settings_results(text):
+    if text:
+        rows = dms_bridge.settings(text)
+        if rows is not None:
+            return rows
+    return [search.item("搜索 DMS 设置", text or "打开设置搜索", "settings", "settings_search", text)]
+
+
+def results(text, index, scope="all"):
+    text = text.strip()[:400]
+    if scope == "clip":
+        return clip_results(text)
+    cfg = docs.config()
+    if scope == "settings":
+        return settings_results(text)
+    if scope == "web":
+        return [
+            dict(
+                search.item(
+                    ENGINE_NAMES.get(alias, alias)
+                    if template == docs.DEFAULT_ENGINES.get(alias)
+                    else alias,
+                    urlsplit(template).hostname + " · " + alias,
+                    "public",
+                    "url" if text else "prefix",
+                    quick.url(template, text) if text else alias,
+                ),
+                engine=alias,
+            )
+            for alias, template in sorted(cfg["engines"].items(), key=lambda pair: pair[0] != "web")
+        ]
+    if scope != "all":
+        if not text and scope != "w":
+            return []
+        return rank(search.scoped(text, scope, index, cfg), history())
+    first, _, rest = text.partition(" ")
+    if (
+        first.lower() in ("cb", "clip", "剪贴板")
+        and first.lower() not in cfg["engines"]
+        and (rest or first == "剪贴板")
+    ):
+        return clip_results(rest.strip())
+    if text.casefold() in ("emoji", "表情", "表情符号"):
+        return [search.item("选择表情符号", "打开表情选择器", "mood", "emoji", "")]
+    if first == "?":
+        return settings_results(rest)
+    return mixed(text, index, cfg)
+
+
+def mixed(text, index, cfg):
     text = text.strip()[:400]
     if not text:
         return []
-    cfg = docs.config()
     prefs = cfg["launcher"]
     rows = search.query(text, index, standalone=True)
     usage = history()

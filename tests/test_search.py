@@ -6,6 +6,7 @@ import os
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,8 @@ import quick
 import palette
 import rates
 import binding
+import appearance
+import dms_bridge
 
 
 class Search(unittest.TestCase):
@@ -29,6 +32,9 @@ class Search(unittest.TestCase):
         self.home = Path(td.name)
         self.root = self.home / "资料 文件"
         self.root.mkdir()
+        env = patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.home))
+        env.start()
+        self.addCleanup(env.stop)
         cache = self.home / "cache"
         replacements = patch.multiple(
             docs,
@@ -334,6 +340,144 @@ class Search(unittest.TestCase):
     @patch.object(search, "windows", return_value=[{"id": 27, "title": "Research", "app_id": "kitty"}])
     def test_window(self, _):
         self.assertEqual(search.query("win research", [])[0]["target"], "27")
+
+    def test_dsearch_scoped_live_and_duplicate_hits(self):
+        chosen = self.root / "Test.txt"
+        outside = self.home / "Test-other.txt"
+        hidden = self.root / ".Test"
+        denied = self.root / "denied/Test.txt"
+        denied.parent.mkdir()
+        for path in (chosen, outside, hidden, denied):
+            path.write_text("fixture")
+        link = self.root / "Test-link"
+        link.symlink_to(outside)
+        docs.change("add", str(self.root), "names")
+        docs.change("hidden", "off")
+        docs.change("add", str(denied.parent), "exclude")
+        reply = {
+            "hits": [
+                {"id": str(p)}
+                for p in (chosen, outside, hidden, denied, link, chosen, self.root / "Test-missing")
+            ]
+        }
+        with (
+            patch.object(dms_bridge, "request", return_value=reply) as call,
+            patch.object(docs, "live", side_effect=AssertionError("walk")),
+        ):
+            self.assertEqual([r["name"] for r in search.query("f Test", [])], ["Test.txt"])
+            self.assertEqual(call.call_args.args[0:2], ("dsearch", "search"))
+            payload = call.call_args.args[2]
+            self.assertNotIn("content_type", payload)
+            self.assertEqual((payload["field"], payload["folder"]), ("filename", str(self.root)))
+            docs.index()
+            self.assertEqual(len(search.query("f Test", [])), 1)
+        with patch.object(dms_bridge, "request", side_effect=AssertionError("body sent to service")):
+            self.assertFalse(search.query("doc fixture", [])[0].get("snippet"))
+            self.assertEqual(len(search.query(str(self.root) + "/Test", [])), 1)
+        with patch.object(dms_bridge, "request", return_value=None):
+            self.assertEqual(search.query("f Test", [])[0]["name"], "Test.txt")
+
+    def test_dms_settings_and_no_command_dispatch(self):
+        data = [
+            {"action": "settings_nav:3:wallpaper", "name": "壁纸", "comment": "外观"},
+            {"action": "command:bad", "name": "bad"},
+        ]
+        with patch.object(dms_bridge, "shell", return_value=json.dumps(data)):
+            for rows in [palette.results("? 壁纸", []), palette.results("壁纸", [], "settings")]:
+                self.assertEqual([r["target"] for r in rows], ["settings_nav:3:wallpaper"])
+        with patch.object(dms_bridge, "shell", return_value=None):
+            self.assertEqual(palette.results("? 壁纸", [])[0]["kind"], "settings_search")
+
+    def test_clipboard_is_explicit_and_not_saved(self):
+        reply = {"entries": [{"id": 5, "preview": "private fixture", "isImage": False}]}
+        with (
+            patch.object(dms_bridge, "request", return_value=reply) as call,
+            patch.object(search, "windows", return_value=[]),
+        ):
+            palette.results("mock", [])
+            call.assert_not_called()
+            with patch.object(
+                search, "query", side_effect=AssertionError("clipboard sent to other providers")
+            ):
+                for rows in (palette.results("cb mock", []), palette.results("mock", [], "clip")):
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual(rows[0]["target"], 5)
+                    self.assertEqual(rows[0]["name"], "private fixture")
+                    palette.record(rows[0])
+                self.assertFalse((docs.CACHE / "usage.json").exists())
+                call.return_value = {"success": True}
+                dms_bridge.copy_clip(5)
+                self.assertEqual(call.call_args.args[2], {"id": 5})
+                call.return_value = None
+                self.assertEqual(palette.results("mock", [], "clip")[0]["kind"], "clipboard")
+                with self.assertRaises(ValueError):
+                    dms_bridge.copy_clip(5)
+
+    def test_optional_pinyin_uses_local_desktop_entries_only(self):
+        apps = [("test-app", "计算器", "计算器", ())]
+        with patch.object(dms_bridge, "pinyin", return_value={"test-app": 97, "unknown": 98}):
+            self.assertEqual([r["target"] for r in palette.results("jisq", apps, "app")], ["test-app"])
+            self.assertEqual(search.query("app jisq", apps), [])
+
+    def test_theme_and_legacy_settings(self):
+        docs.CONF.parent.mkdir()
+        custom = "https://example.invalid/my?q={query}"
+        docs.CONF.write_text(
+            json.dumps(
+                {
+                    "engines": {"gpt": custom},
+                    "launcher": {"selection": "#246bce", "foreground": "#ffffff"},
+                }
+            )
+        )
+        cfg = docs.config()
+        self.assertEqual(cfg["engines"]["gpt"], custom)
+        self.assertNotIn("web", cfg["engines"])
+        self.assertIn("cl", cfg["engines"])
+        self.assertEqual(cfg["launcher"]["selection"], "auto")
+        docs.change("unengine", "cl")
+        self.assertNotIn("cl", docs.config()["engines"])
+        docs.change("option", "selection", "#223344")
+        with patch.object(
+            dms_bridge,
+            "shell",
+            return_value='{"mode":"light","primary":"#123456","on_surface":"invalid"}',
+        ):
+            colors = appearance.colors(docs.config()["launcher"])
+            self.assertFalse(colors["dark"])
+            self.assertEqual((colors["accent"], colors["selected"]), ("#123456", "#223344"))
+            self.assertNotIn("invalid", appearance.stylesheet(colors))
+
+    def test_web_scope_and_ai_url(self):
+        with patch("subprocess.Popen", side_effect=AssertionError("opened external program")):
+            self.assertEqual(palette.results("abc & def", [], "web")[0]["engine"], "web")
+            self.assertEqual(
+                palette.results("gpt a & b", [])[0]["target"], "https://chatgpt.com/?q=a+%26+b"
+            )
+            self.assertEqual(palette.results("cl abc", [])[0]["target"], "https://claude.ai/new?q=abc")
+            self.assertTrue(all(row["kind"] == "prefix" for row in palette.results("", [], "web")))
+            self.assertEqual(palette.results("emoji", [])[0]["kind"], "emoji")
+            self.assertFalse(palette.results("gpt abc", [], "app"))
+
+    def test_clipboard_session_isolation(self):
+        sock = self.home / f"dms-{os.getpid()}.sock"
+        with (
+            socket.socket(socket.AF_UNIX) as server,
+            patch.dict(os.environ, WAYLAND_DISPLAY="wayland-test"),
+        ):
+            server.bind(str(sock))
+            self.assertIsNone(dms_bridge._endpoint("dms"))
+            sock.with_suffix(".session").write_text("wayland-other")
+            self.assertIsNone(dms_bridge._endpoint("dms"))
+            sock.with_suffix(".session").write_text("wayland-test")
+            self.assertEqual(dms_bridge._endpoint("dms"), sock)
+
+    def test_no_index_or_clipboard_service(self):
+        with patch("subprocess.Popen", side_effect=AssertionError("unexpected launch")):
+            self.assertIsNone(dms_bridge.clipboard("fixture"))
+            self.assertEqual(list(dms_bridge.filenames({}, "foo", "all", 8, "loose")), [])
+            self.assertFalse((self.home / ".cache/dsearch").exists())
+            self.assertEqual(search.query("=2+3", [])[0]["target"], "5")
 
     def test_server(self):
         args = [sys.executable, "-IB", str(Path(search.__file__)), "serve"]

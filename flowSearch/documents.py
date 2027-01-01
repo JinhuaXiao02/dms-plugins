@@ -19,16 +19,24 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 import zipfile
 
+import dms_bridge
+
 HOME = Path.home()
 CONF = Path(os.getenv("XDG_CONFIG_HOME", HOME / ".config")) / "niriflow/search.json"
 CACHE = Path(os.getenv("XDG_CACHE_HOME", HOME / ".cache")) / "niriflow/search"
 DB = CACHE / "index.db"
+EXTRA_ENGINES = {
+    "yt": "https://www.youtube.com/results?search_query={query}",
+    "gpt": "https://chatgpt.com/?q={query}",
+    "cl": "https://claude.ai/new?q={query}",
+}
 DEFAULT_ENGINES = {
     "web": "https://duckduckgo.com/?q={query}",
     "g": "https://www.google.com/search?q={query}",
     "bd": "https://www.baidu.com/s?wd={query}",
     "gh": "https://github.com/search?q={query}",
     "wiki": "https://zh.wikipedia.org/w/index.php?search={query}",
+    **EXTRA_ENGINES,
 }
 SKIP = {"node_modules", "__pycache__", "venv", "secrets", "private", "passwords", "proc", "sys", "dev"}
 PRIVATE = {".key", ".pem", ".kdbx", ".p12", ".pfx", ".gpg", ".asc"}
@@ -132,12 +140,14 @@ LAUNCHER = {
     "files": 6,
     "placeholder": "搜索应用、文件和设置",
     "iconSize": 22,
-    "selection": "#246bce",
-    "foreground": "#ffffff",
+    "selection": "auto",
+    "foreground": "auto",
 }
 
 
 def option(key, value):
+    if key in ("selection", "foreground") and value == "auto":
+        return value
     if key in ("apps", "files", "iconSize"):
         low, high = (0, 40) if key == "iconSize" else (1, 30)
         if str(value).isdecimal() and low <= int(value) <= high:
@@ -168,10 +178,19 @@ def config():
     for path, mode in roots.items():
         if not Path(path).is_absolute() or mode not in ("names", "content", "exclude"):
             raise ValueError("无效目录设置")
+    if not data.get("extendedEngines"):
+        for key, template in EXTRA_ENGINES.items():
+            engines.setdefault(key, template)
     prefs = data.get("launcher", {})
     if not isinstance(prefs, dict):
         raise ValueError("无效启动器设置")
+    if not data.get("extendedEngines") and (prefs.get("selection"), prefs.get("foreground")) == (
+        "#246bce",
+        "#ffffff",
+    ):
+        prefs = {**prefs, "selection": "auto", "foreground": "auto"}
     return {
+        "extendedEngines": True,
         "launcher": {k: option(k, prefs.get(k, v)) for k, v in LAUNCHER.items()},
         "folders": roots,
         "engines": {k: engine(k, v) for k, v in engines.items()},
@@ -627,10 +646,29 @@ def find(roots, query, mode, limit, hidden=True, fuzzy="loose"):
     if mode != "doc" and path_query(query):
         return complete(roots, query, mode, limit, hidden)
     term = query.casefold()
-    result = indexed(roots, term, mode, limit, hidden, fuzzy)
+    result = []
+    seen = set()
+    for path in dms_bridge.filenames(roots, term, mode, limit, fuzzy):
+        try:
+            if path in seen or not in_scope(path, roots, hidden):
+                continue
+            kind = "dir" if path.is_dir() else "file" if path.is_file() else None
+        except (OSError, RuntimeError):
+            continue
+        if not kind or (mode == "d" and kind != "dir") or (mode == "f" and kind != "file"):
+            continue
+        score = score_name(path, term)
+        if term not in path.name.casefold() and fuzzy == "off":
+            continue
+        result.append((path, kind, "", score))
+        seen.add(path)
+    # Keep local hidden names, substring matches, paths and body snippets.
+    for row in indexed(roots, term, mode, limit, hidden, fuzzy):
+        if row[0] not in seen:
+            result.append(row)
+            seen.add(row[0])
     if mode == "doc" or any(r[3] >= 50 for r in result) or len(term) < 2:
-        return result
-    seen = {r[0] for r in result}
+        return sorted(result, key=lambda r: -r[3])[:limit]
     for path, kind in live(roots, hidden, mode):
         if path in seen:
             continue
