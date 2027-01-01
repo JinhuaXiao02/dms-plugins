@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import appearance as look
 import dms_bridge
 import documents as docs
+import emojis
 import palette
 import search
 import gi
@@ -158,11 +159,13 @@ class Launcher(Gtk.Application):
             application_id="io.github.niriflow.Search.s" + suffix,
             flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
         )
-        for name in ("open", "hide", "toggle", "search"):
+        for name in ("open", "hide", "toggle", "search", "emoji"):
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s") if name == "search" else None)
             action.connect("activate", self.control)
             self.add_action(action)
         self.window = None
+        self.picker = None
+        self.emoji_first = False
         self.generation = 0
         self.pending = threading.Event()
         self.fx_lock = threading.Lock()
@@ -178,7 +181,7 @@ class Launcher(Gtk.Application):
     def do_command_line(self, line):
         args = line.get_arguments()[1:]
         action = args[0] if args else "toggle"
-        if action not in ("open", "toggle", "hide"):
+        if action not in ("open", "toggle", "hide", "emoji"):
             return 2
         text = " ".join(args[1:])[:400]
         self.activate_action("search" if text else action, GLib.Variant("s", text) if text else None)
@@ -189,9 +192,16 @@ class Launcher(Gtk.Application):
         if name == "hide" or (name == "toggle" and self.window):
             self.quit()
             return
+        if name == "emoji" and self.window:
+            if self.picker:
+                self.quit()
+            else:
+                self.emoji()
+            return
         if not self.window:
+            self.emoji_first = name == "emoji"
             self.activate()
-        if self.window and parameter:
+        if self.window and parameter and not self.picker:
             self.scope = "all"
             self.update_filters()
             self.entry.set_text(parameter.unpack()[:400])
@@ -202,6 +212,7 @@ class Launcher(Gtk.Application):
         if self.window:
             self.window.present()
             return
+        self.original = emojis.focused()
         prefs = docs.config()["launcher"]
         display = Gdk.Display.get_default()
         os.environ.pop("GDK_BACKEND", None)
@@ -247,7 +258,7 @@ class Launcher(Gtk.Application):
         Layer.set_exclusive_zone(win, -1)
         for edge in (Layer.Edge.LEFT, Layer.Edge.TOP, Layer.Edge.RIGHT, Layer.Edge.BOTTOM):
             Layer.set_anchor(win, edge, True)
-        surface = Gtk.Overlay()
+        surface = self.surface = Gtk.Overlay()
         backdrop = Gtk.Box()
         backdrop.set_name("veil")
         click = Gtk.GestureClick()
@@ -255,7 +266,11 @@ class Launcher(Gtk.Application):
         backdrop.add_controller(click)
         surface.set_child(backdrop)
         win.set_child(surface)
-        panel = Gtk.Box(
+        if self.emoji_first:
+            self.emoji()
+            self.present_on_pointer(display, win)
+            return
+        panel = self.search_panel = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.START
         )
         panel.set_name("panel")
@@ -380,7 +395,7 @@ class Launcher(Gtk.Application):
             if monitor:
                 Layer.set_monitor(win, monitor)
             win.present()
-            self.entry.grab_focus()
+            (self.picker.entry if self.picker else self.entry).grab_focus()
             for probe in probes:
                 probe.destroy()
             probes.clear()
@@ -458,35 +473,21 @@ class Launcher(Gtk.Application):
         self.changed(self.entry)
 
     def emoji(self):
-        # Prefer an enabled DMS Emoji Launcher; stock DMS 2.2 has no emoji IPC.
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        if (config / "dms/plugins/emojiLauncher").is_dir():
-            try:
-                cmd = ["dms", "ipc", "call", "emojiLauncher", "open"]
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=0.8)
-                if proc.returncode == 0 and "EMOJI_LAUNCHER_OPEN_SUCCESS" in proc.stdout:
-                    self.quit()
-                    return
-            except (OSError, subprocess.SubprocessError):
-                pass
-        if not hasattr(self, "picker"):
-            settings = Gtk.Settings.get_default()
-            if settings.find_property("gtk-interface-color-scheme"):
-                scheme = Gtk.InterfaceColorScheme
-                settings.set_property(
-                    "gtk-interface-color-scheme", scheme.DARK if self.theme["dark"] else scheme.LIGHT
-                )
-            else:
-                settings.set_property("gtk-application-prefer-dark-theme", self.theme["dark"])
-            self.picker = Gtk.EmojiChooser()
-            self.picker.set_parent(self.emoji_button)
-            self.picker.connect("emoji-picked", self.pick)
-            self.picker.connect("closed", lambda *_: self.entry.grab_focus())
-        self.picker.popup()
+        from emoji_picker import Picker, stylesheet
 
-    def pick(self, _, character):
-        spawn(["wl-copy", "--", character])
-        self.quit()
+        if self.picker:
+            return
+        css = Gtk.CssProvider()
+        css.load_from_data(stylesheet(self.theme).encode())
+        Gtk.StyleContext.add_provider_for_display(
+            self.window.get_display(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        if not self.emoji_first:
+            self.search_panel.hide()
+        self.picker = Picker(self, symbol)
+        self.surface.add_overlay(self.picker.panel)
+        if self.window.get_visible():
+            self.picker.entry.grab_focus()
 
     def settings(self):
         spawn(["dms", "ipc", "call", "settings", "openWith", "plugin:flowSearch"])
@@ -692,7 +693,7 @@ class Launcher(Gtk.Application):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
-        if getattr(self, "picker", None) and self.picker.get_visible():
+        if self.picker:
             return False
         if ctrl and Gdk.KEY_1 <= key <= Gdk.KEY_7:
             self.filter(look.SCOPE[key - Gdk.KEY_1][0])

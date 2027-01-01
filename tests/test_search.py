@@ -23,6 +23,58 @@ import rates
 import binding
 import appearance
 import dms_bridge
+import emojis
+
+
+class EmojiTests(unittest.TestCase):
+    def setUp(self):
+        rows = [
+            ([0x1f496], "sparkling heart", "闪亮的心", [], ["心"], 0),
+            ([0x2764, 0xfe0f], "red heart", "红心", [], ["心"], 0),
+            ([0x1f602], "face with tears of joy", "笑哭了", ["joy"], ["开心"], 0),
+            ([0x1f44d, 0x1f3fb], "thumbs up", "拇指向上", ["approve"], ["同意"], 1),
+            ([0x1f469, 0x1f3fb, 0x200d, 0x1f4bb], "woman technologist", "女程序员", [], ["开发"], 1),
+            ([0x270c, 0], "victory hand", "胜利手势", [], ["胜利"], 1),
+            ([0x1F1E8, 0x1F1F3], "flag: China", "旗: 中国", [], ["中国"], 9),
+        ]
+        self.items = {item.char: item for item in map(emojis.record, rows)}
+
+    def test_aliases_localized_names_and_sequences(self):
+        for query, result in [("爱心", "❤️"), ("笑哭", "😂"), ("点赞", "👍"), ("同意", "👍"),
+                              ("Woman 开发", "👩‍💻"), ("胜利", "✌️"), ("中国", "🇨🇳")]:
+            self.assertEqual(emojis.matches(self.items, query)[0], result)
+        self.assertFalse(emojis.matches(self.items, "not a real keyword"))
+        self.assertIsNone(emojis.record(([13], "invalid", [], 0)))
+
+    def test_recents_and_favorites_are_separate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state/emoji.json"
+            state = emojis.History(self.items, path)
+            state.update("star", "👩‍💻")
+            for key in ("👍", "😂", "👍"):
+                state.update("use", key)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            state = emojis.History(self.items, path)
+            self.assertEqual(state.recent, ["👍", "😂"])
+            state.update("clear")
+            self.assertEqual(emojis.History(self.items, path).favorites, ["👩‍💻"])
+            self.assertFalse(emojis.History(self.items, path).recent)
+            state.update("star", "👩‍💻")
+            self.assertFalse(emojis.History(self.items, path).favorites)
+            path.write_text('{"favorites":["bad", 2, "👍", "👍"], "recent":"bad"}')
+            self.assertEqual(emojis.History(self.items, path).favorites, ["👍"])
+            path.write_text('invalid')
+            self.assertEqual(emojis.History(self.items, path).recent, [])
+
+    def test_input_requires_original_window(self):
+        with patch.object(emojis, "focused", return_value=(10, 300)), patch.object(emojis.subprocess, "run") as run:
+            for old in (None, (10, 400), (9, 300)):
+                self.assertFalse(emojis.type_into(old, "😂"))
+            run.assert_not_called()
+            self.assertTrue(emojis.type_into((10, 300), "👩‍💻"))
+            self.assertEqual(run.call_args.args[0], ["wtype", "--", "👩‍💻"])
+            run.side_effect = FileNotFoundError
+            self.assertFalse(emojis.type_into((10, 300), "🇨🇳"))
 
 
 class Search(unittest.TestCase):
