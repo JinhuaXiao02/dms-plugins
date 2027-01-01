@@ -171,6 +171,7 @@ class Launcher(Gtk.Application):
         self.ready = False
         self.scope = "all"
         self.compact = False
+        self.available_height = 0
         self.filters = {}
         self.job = (0, "", "all")
 
@@ -258,8 +259,12 @@ class Launcher(Gtk.Application):
             orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.START
         )
         panel.set_name("panel")
+        if prefs["width"] < 640:
+            panel.add_css_class("dense")
+        self.compact = prefs["width"] < 540
+        panel.set_size_request(prefs["width"], -1)
         surface.add_overlay(panel)
-        bar = Gtk.Box(spacing=13)
+        bar = Gtk.Box(spacing=10)
         bar.set_name("header")
         if prefs["iconSize"]:
             bar.append(symbol("search", self.theme["accent"], prefs["iconSize"]))
@@ -285,7 +290,7 @@ class Launcher(Gtk.Application):
         self.tool(controls, "gear", "搜索设置  Ctrl+,", self.settings)
         bar.append(controls)
         panel.append(bar)
-        self.scopes = Gtk.Box(spacing=4)
+        self.scopes = Gtk.Box(spacing=3, homogeneous=True)
         self.scopes.set_name("scopes")
         for number, (key, title) in enumerate(look.SCOPE, 1):
             button = Gtk.Button(focusable=False, tooltip_text=f"{title}  Ctrl+{number}")
@@ -315,25 +320,30 @@ class Launcher(Gtk.Application):
         self.footer.set_name("footer")
         self.status = label("", "count")
         self.footer.append(self.status)
-        self.hints = Gtk.Box(spacing=17)
+        self.hints = Gtk.Box(spacing=12)
         self.footer.append(self.hints)
         panel.append(self.footer)
         self.render(0, [])
 
-        def resize(*_):
-            w, h = surface.get_width(), surface.get_height()
+        def resize(_, w, h):
             if w and h:
-                compact = w < 640
+                width, top, self.available_height = look.panel_size(prefs, w, h)
+                if width < 640:
+                    panel.add_css_class("dense")
+                else:
+                    panel.remove_css_class("dense")
+                compact = width < 540
                 if self.compact != compact:
                     self.compact = compact
                     self.update_filters()
-                panel.set_size_request(min(710, max(240, w - 36)), -1)
-                panel.set_margin_top(max(14, int(h * 0.185)))
-                visible_rows = max(1, min(7, (int(h * 0.79) - 206) // 60))
-                self.scroll.set_max_content_height(visible_rows * 60)
+                    self.hint(self.list, self.list.get_selected_row())
+                panel.set_size_request(width, -1)
+                panel.set_margin_top(top)
+                self.fit_results()
 
         # A layer has its actual monitor size only once the compositor configures it.
         def mapped(*_):
+            win.get_surface().connect("layout", resize)
             animated = Gtk.Settings.get_default().get_property("gtk-enable-animations")
             panel.set_opacity(0 if animated else 1)
             start = GLib.get_monotonic_time()
@@ -341,7 +351,8 @@ class Launcher(Gtk.Application):
             def adjust(widget, clock):
                 if not widget.get_width():
                     return True
-                resize()
+                if not self.available_height:
+                    resize(None, widget.get_width(), widget.get_height())
                 if animated:
                     t = min(1, (GLib.get_monotonic_time() - start) / 145000)
                     panel.set_opacity(1 - (1 - t) ** 3)
@@ -413,10 +424,10 @@ class Launcher(Gtk.Application):
                 btn.add_css_class("active")
             else:
                 btn.remove_css_class("active")
-            body = Gtk.Box(spacing=7)
-            body.append(symbol(key, self.theme["accent" if active else "muted"], 16))
-            if not self.compact or active:
-                body.append(Gtk.Label(label=title))
+            body = Gtk.Box(spacing=5, halign=Gtk.Align.CENTER)
+            if not self.compact:
+                body.append(symbol(key, self.theme["accent" if active else "muted"], 16))
+            body.append(Gtk.Label(label=title))
             btn.set_child(body)
         self.scopes.set_visible(self.scope != "clip")
         if self.scope == "clip":
@@ -531,6 +542,25 @@ class Launcher(Gtk.Application):
             except (OSError, ValueError, docs.sqlite3.Error):
                 GLib.idle_add(self.render, gen, [], "暂时无法搜索，请检查配置或更新索引")
 
+    def fit_results(self):
+        if not self.rows or not self.available_height:
+            return
+        # Measure real rows so font settings and scaling do not cut the last line.
+        vertical = Gtk.Orientation.VERTICAL
+        fixed = sum(
+            widget.measure(vertical, -1).natural
+            for widget in (self.entry.get_parent(), self.scopes, self.rule, self.bottom_rule, self.footer)
+        )
+        available = self.available_height - fixed - 20  # panel border and list margins
+        height = 0
+        for i in range(min(self.prefs["rows"], len(self.rows))):
+            row = self.list.get_row_at_index(i)
+            row_height = row.measure(vertical, -1).natural
+            if height and height + row_height > available:
+                break
+            height += row_height
+        self.scroll.set_max_content_height(height)
+
     def render(self, gen, items, message=""):
         if gen != self.generation:
             return False
@@ -551,11 +581,12 @@ class Launcher(Gtk.Application):
         self.ready = True
         if items:
             self.list.select_row(self.list.get_row_at_index(0))
+            self.fit_results()
             self.scroll.get_vadjustment().set_value(0)
         return False
 
     def result_row(self, row):
-        line = Gtk.Box(spacing=14)
+        line = Gtk.Box(spacing=11)
         kind = row["kind"]
         glyph, title = look.describe(row)
         tile = Gtk.Box(hexpand=False, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)

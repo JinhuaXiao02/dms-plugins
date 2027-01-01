@@ -129,6 +129,64 @@ PluginSettings {
         Caption { text: "独立搜索窗口 · " + (panel.info.shortcut || "自定义快捷键"); font.bold: true; font.pixelSize: 18 }
         RowLayout {
             Layout.fillWidth: true
+            Caption { text: "搜索框宽度" }
+            Repeater {
+                model: [{label: "小巧", px: 460}, {label: "紧凑", px: 560}, {label: "原版", px: 710}]
+                delegate: DButton {
+                    required property var modelData
+                    text: modelData.label + " " + modelData.px
+                    variant: panel.info.launcher.width === modelData.px ? "filled" : "tonal"
+                    enabled: !task.running
+                    onClicked: {
+                        customWidth.text = "";
+                        panel.run("option", "width", String(modelData.px));
+                    }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "自定义宽度（400–1000 像素）" }
+            DTextField {
+                id: customWidth
+                Layout.preferredWidth: 108
+                placeholderText: String(panel.info.launcher.width ?? 560)
+                validator: IntValidator { bottom: 400; top: 1000 }
+            }
+            DButton {
+                text: "应用"
+                enabled: !task.running && Number(customWidth.text) >= 400 && Number(customWidth.text) <= 1000
+                onClicked: {
+                    panel.run("option", "width", customWidth.text);
+                    customWidth.text = "";
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Caption { text: "最多显示的结果行数 · 超出时可滚动" }
+            DButton {
+                variant: "tonal"
+                text: "−"
+                enabled: !task.running && panel.info.launcher.rows > 1
+                onClicked: panel.run("option", "rows", String(panel.info.launcher.rows - 1))
+            }
+            Text {
+                Layout.preferredWidth: 30
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.surfaceText
+                text: String(panel.info.launcher.rows ?? 5)
+            }
+            DButton {
+                variant: "tonal"
+                text: "+"
+                enabled: !task.running && panel.info.launcher.rows < 10
+                onClicked: panel.run("option", "rows", String(panel.info.launcher.rows + 1))
+            }
+        }
+        Caption { text: "下次打开搜索时生效。小屏幕上会自动收窄，搜索结果数量不变。"; color: Theme.surfaceTextMedium }
+        RowLayout {
+            Layout.fillWidth: true
             visible: !!panel.info.shortcut
             Caption { text: "点击输入框后按新组合键，或直接填写 Ctrl+Space" }
             DTextField {

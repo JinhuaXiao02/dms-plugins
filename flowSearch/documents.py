@@ -140,18 +140,24 @@ LAUNCHER = {
     "files": 6,
     "placeholder": "搜索应用、文件和设置",
     "iconSize": 22,
+    "width": 560,
+    "rows": 5,
     "selection": "auto",
     "foreground": "auto",
 }
 
 
+LIMITS = {"width": (400, 1000), "rows": (1, 10), "apps": (1, 30), "files": (1, 30), "iconSize": (0, 40)}
+
+
 def option(key, value):
     if key in ("selection", "foreground") and value == "auto":
         return value
-    if key in ("apps", "files", "iconSize"):
-        low, high = (0, 40) if key == "iconSize" else (1, 30)
+    if key in LIMITS:
+        low, high = LIMITS[key]
         if str(value).isdecimal() and low <= int(value) <= high:
             return int(value)
+        raise ValueError(f"请输入 {low} 到 {high} 之间的整数")
     if key == "fuzzy" and value in ("off", "balanced", "loose"):
         return value
     if key in ("currency", "commands") and str(value).lower() in ("true", "false"):

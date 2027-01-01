@@ -137,6 +137,13 @@ def colors(prefs):
     )
 
 
+def panel_size(prefs, width, height):
+    # Sizes use GTK logical pixels on the monitor under the pointer.
+    width = min(prefs["width"], max(240, width - 36))
+    top = max(14, int(height * 0.185))
+    return width, top, max(1, height - top - 20)
+
+
 def stylesheet(c):
     return (
         """
@@ -180,6 +187,19 @@ row .value {font-size:22px; font-weight:600;}
 .keycap {background:%(key)s; padding:2px 6px; min-width:10px; border-radius:6px; font-size:12px;}
 #message {padding:23px 20px; color:%(muted)s;}
 #footer .count {color:%(faint)s;}
+#panel.dense {border-radius:19px;}
+.dense #header {padding:9px 13px 4px 17px;}
+.dense #header button {padding:6px;}
+.dense #query {font-size:18px; min-height:36px;}
+.dense #scopes {padding:0 12px 9px;}
+.dense #scopes button {padding:5px 4px; border-radius:11px;}
+.dense #results {margin:6px 7px;}
+.dense row {border-radius:12px; padding:6px 10px;}
+.dense row .name {font-size:15px;}
+.dense row .sub {font-size:12px;}
+.dense .tile {min-width:32px; min-height:32px; border-radius:9px;}
+.dense #footer {padding:8px 16px 10px;}
+.dense .keycap {padding:1px 5px;}
 """
         % c
     )

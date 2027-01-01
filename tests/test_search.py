@@ -46,6 +46,37 @@ class Search(unittest.TestCase):
         replacements.start()
         self.addCleanup(replacements.stop)
 
+    def test_window_size_upgrade_and_persistence(self):
+        docs.CONF.parent.mkdir()
+        docs.CONF.write_text(json.dumps({
+            "launcher": {"iconSize": 0, "files": 10},
+            "folders": {str(self.root): "names"},
+        }))
+        before = docs.config()
+        self.assertEqual((before["launcher"]["width"], before["launcher"]["rows"]), (560, 5))
+        docs.CACHE.mkdir()
+        docs.DB.write_bytes(b"existing index")
+        docs.change("option", "width", "512")
+        docs.change("option", "rows", "3")
+        before["launcher"].update(width=512, rows=3)
+        self.assertEqual(docs.config(), before)
+        self.assertEqual(docs.DB.read_bytes(), b"existing index")
+        for key, value in [("width", 399), ("width", 1001), ("width", "640px"),
+                           ("rows", 0), ("rows", 11), ("rows", "3.5")]:
+            with self.assertRaises(ValueError):
+                docs.change("option", key, value)
+        self.assertEqual(docs.config(), before)
+
+    def test_window_size_respects_monitor(self):
+        for width in (400, 460, 560, 710, 1000):
+            prefs = {"width": docs.option("width", str(width))}
+            self.assertEqual(appearance.panel_size(prefs, 1920, 1080)[0], width)
+            actual, top, available = appearance.panel_size(prefs, 524, 460)
+            self.assertEqual(actual, min(width, 488))
+            self.assertLess(top + available, 460)
+        self.assertEqual(docs.option("rows", "1"), 1)
+        self.assertEqual(docs.option("rows", "10"), 10)
+
     def test_scope_and_rebuild(self):
         paths = [
             self.root / "规划.txt",
