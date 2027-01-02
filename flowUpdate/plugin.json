@@ -1,14 +1,20 @@
 {
     "id": "flowUpdate",
-    "name": "NiriFlow 更新",
-    "description": "检查版本兼容性和补丁构建，更新或回退项目。系统软件包单独确认。",
-    "version": "1.1.0",
+    "name": "NiriFlow Update",
+    "description": "Check compatibility, test patches, update or restore NiriFlow, and review system updates separately.",
+    "version": "1.2.0",
     "author": "NiriFlow contributors",
     "type": "daemon",
     "component": "./Entry.qml",
     "settings": "./Settings.qml",
     "icon": "system_update_alt",
-    "capabilities": ["daemon"],
+    "capabilities": [
+        "daemon"
+    ],
     "requires_dms": ">=2.2.0",
-    "permissions": ["process", "settings_read", "settings_write"]
+    "permissions": [
+        "process",
+        "settings_read",
+        "settings_write"
+    ]
 }

@@ -14,13 +14,13 @@ SettingRow {
     signal mirrorRequested(string source)
 
     readonly property var options: {
-        const list = [Config.text.mirrorNone].concat(sources);
+        const list = [Config.labels(I18n).mirrorNone].concat(sources);
         if (mon.mirrorOf && list.indexOf(mon.mirrorOf) < 0)
             list.push(mon.mirrorOf);
         return list;
     }
 
-    label: Config.text.rows.mirror
+    label: Config.labels(I18n).rows.mirror
 
     DDropdown {
         width: parent.width
@@ -28,7 +28,7 @@ SettingRow {
         dropdownWidth: width
         transientSurfaceTracker: root.tracker
         options: root.options
-        currentValue: root.mon.mirrorOf || Config.text.mirrorNone
-        onValueChanged: value => root.mirrorRequested(value === Config.text.mirrorNone ? "" : value)
+        currentValue: root.mon.mirrorOf || Config.labels(I18n).mirrorNone
+        onValueChanged: value => root.mirrorRequested(value === Config.labels(I18n).mirrorNone ? "" : value)
     }
 }

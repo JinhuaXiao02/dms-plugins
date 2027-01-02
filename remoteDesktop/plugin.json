@@ -1,14 +1,21 @@
 {
     "id": "remoteDesktop",
-    "name": "远程桌面",
-    "description": "管理 Lamco RDP，支持主动断开、结束后自动锁屏和 可选的 Niri 关屏防窥和本机输入保护。",
-    "version": "1.4.0",
+    "name": "Remote Desktop",
+    "description": "Manage Lamco RDP, disconnect clients, lock on disconnect and control the optional Niri privacy patch.",
+    "version": "1.5.0",
     "author": "JinhuaXiao02",
     "icon": "desktop_windows",
     "type": "widget",
-    "capabilities": ["control-center", "dankbar-widget"],
+    "capabilities": [
+        "control-center",
+        "dankbar-widget"
+    ],
     "component": "./RemoteDesktop.qml",
     "settings": "./RemoteDesktopSettings.qml",
     "requires_dms": ">=2.2.0",
-    "permissions": ["process", "settings_read", "settings_write"]
+    "permissions": [
+        "process",
+        "settings_read",
+        "settings_write"
+    ]
 }

@@ -14,7 +14,7 @@ SettingRow {
 
     signal valueRequested(int value)
 
-    label: Config.text.rows[feature] || feature
+    label: Config.labels(I18n).rows[feature] || feature
 
     DSlider {
         id: slider

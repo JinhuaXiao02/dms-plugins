@@ -1,36 +1,39 @@
 # NiriFlow Plugins
 
-独立社区项目，面向 Niri 和 DMS。与上游官方及其他同名项目无隶属关系。详见[第三方来源及许可范围](NOTICE.md)。
+English · [简体中文](README.zh-CN.md)
 
-本仓库维护四个独立的 Dux Modular Shell 插件，使用 DMS 的多插件仓库布局。适用于 DMS 2.2 系列。
+Four plugins for [Dux Modular Shell](https://github.com/duxlabs-dev/dux-shell) 2.2. They share a Git checkout and can be enabled individually. NiriFlow is an independent community project. See [credits and licensing](NOTICE.md).
 
-| 插件 | 入口 | 说明 |
-| --- | --- | --- |
-| [显示器切换](displayOutput) | 顶栏 | 在 Niri 或 Hyprland 中切换显示输出，调整布局、刷新率、缩放和亮度 |
-| [远程桌面](remoteDesktop) | 顶栏、控制中心 | 一键断开、自动锁屏、鼠标适配、可选纯黑防窥和服务管理 |
-| [NiriFlow 搜索](flowSearch) | 独立窗口、DMS 启动器和顶栏 | Ctrl+空格混搜、隐藏项名称、文档、拼音、命令和快捷操作 |
-| [NiriFlow 更新](flowUpdate) | DMS 插件设置 | 检查与更新项目和已安装的远程组件，系统包单独确认 |
+| Plugin | What it does |
+| --- | --- |
+| [Display Output](displayOutput) | Arrange displays on Niri or Hyprland. Switch between built-in, extended, mirrored and external displays. |
+| [Remote Desktop](remoteDesktop) | Manage Lamco from Control Center, disconnect the current client from the bar and lock after disconnect. Optional Niri integration adds display and input privacy. |
+| [NiriFlow Search](flowSearch) | Press **Ctrl+Space** to search apps, files, document contents, windows and settings. Supports pinyin, commands, emoji and conversions. |
+| [NiriFlow Update](flowUpdate) | Review compatibility, build patches in temporary storage and roll back the last project update. System package updates require separate confirmation. |
 
-## 安装
+## Install
 
-[NiriFlow](https://github.com/JinhuaXiao02/niriflow) 完整安装和仅配置安装都会部署四个插件。只需要插件时，在 NiriFlow 主项目目录中运行：
+From a [NiriFlow checkout](https://github.com/JinhuaXiao02/niriflow), run:
 
 ```bash
 ./install.sh --plugins-only
 ```
 
-安装器按主项目的 `plugins.lock.json` 选择版本，先备份再部署，保留其他插件、个人偏好和服务状态。请先保存对插件源码的本地修改。
+This backs up the managed plugins, installs the pinned revision and preserves unrelated plugins, preferences and service state. Save any changes to plugin source files first. Full and configuration-only installs already include these plugins.
 
-在 DMS 设置中启用插件，再将组件添加到顶栏或控制中心。顶栏的「远程桌面」按钮仅在有连接时显示。详见[断开连接及自动重连](remoteDesktop/README.md)。
+Enable the plugins under **DMS Settings → Plugins**. Add widgets to the bar or Control Center. The Remote Desktop stop button appears only during a connection. For search dependencies and keyboard shortcuts, use `./niriflow search install`. No folders are indexed until you add them.
 
-搜索建议使用主项目的 `./install.sh --search-only` 安装依赖并启用。默认不索引任何文件夹，需在插件设置中选择范围。
+## Languages and updates
 
-## 更新
+The plugin list uses stable English names. Panels use DMS translations, with English source strings and Simplified Chinese catalogs. Reopen the standalone search and emoji windows after changing language. Chinese search aliases work in both languages.
 
-三个插件共享一个 Git 工作区。DMS 的「检查更新」读取本仓库的 main 分支。更新其中一个时，同一工作区里的其余插件也会随之更新。重新运行主项目安装脚本则回到主项目锁定的版本。
+Updating a plugin from DMS follows this repository’s main branch and changes all four plugins in the shared checkout. The NiriFlow installer returns them to the revision in its lock file.
 
-## 开发与来源
+## Development
 
-- `python3 -B tests/test_rdp.py` 使用模拟服务测试远程桌面。无需实际启动 RDP。
-- `python3 -B tests/check_plugins.py` 检查插件入口、标识和 QML 语法，需要 Qt 6 的 qmlformat。
-- 显示器插件改自 [xyzsteven/dms-displayoutput](https://github.com/xyzsteven/dms-displayoutput)，保留[原 MIT 许可证](displayOutput/LICENSE)和上游致谢。远程桌面插件与 Lamco 服务端分别维护，本仓库不分发服务端。
+- Run `python3 -B tests/test_i18n.py` to check catalog coverage, language selection and shortcuts. Add DMS translations under each plugin’s `translations/` directory. Keep plugin IDs and command arguments unchanged.
+- Run `python3 -B tests/test_rdp.py` and `python3 -B tests/test_privacy.py` for mocked remote desktop checks. Run `python3 -B tests/test_search.py` for local search tests.
+- Run `python3 -B tests/check_plugins.py` with Qt 6 qmlformat available to validate manifests and QML.
+- Display Output is adapted from [xyzsteven/dms-displayoutput](https://github.com/xyzsteven/dms-displayoutput). Its [MIT license](displayOutput/LICENSE) and upstream credits are retained. This repository does not distribute Lamco binaries.
+
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)

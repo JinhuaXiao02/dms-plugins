@@ -4,6 +4,7 @@ from functools import lru_cache
 import re
 
 import dms_bridge
+from nf_language import tr
 
 # Simple 24px outline symbols with consistent stroke widths across GTK icon themes.
 SYMBOLS = {
@@ -30,59 +31,59 @@ SYMBOLS = {
     "code": '<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/>',
 }
 SCOPE = (
-    ("all", "全部"),
-    ("app", "应用"),
-    ("files", "文件"),
-    ("doc", "正文"),
-    ("w", "窗口"),
-    ("web", "网页"),
-    ("settings", "设置"),
+    ("all", tr("All")),
+    ("app", tr("Apps")),
+    ("files", tr("Files")),
+    ("doc", tr("Contents")),
+    ("w", tr("Windows")),
+    ("web", tr("Web")),
+    ("settings", tr("Settings")),
 )
 TYPES = {
-    "app": ("app", "应用"),
-    "window": ("w", "窗口"),
-    "tab": ("settings", "设置"),
-    "settings": ("settings", "设置"),
-    "settings_search": ("settings", "设置"),
-    "clip": ("clip", "剪贴板"),
-    "clipboard": ("clip", "剪贴板"),
-    "emoji": ("emoji", "表情"),
-    "command": ("command", "命令"),
-    "url": ("web", "网页"),
-    "prefix": ("web", "搜索引擎"),
-    "copy": ("copy", "计算"),
-    "notice": ("settings", "提示"),
+    "app": ("app", tr("Apps")),
+    "window": ("w", tr("Windows")),
+    "tab": ("settings", tr("Settings")),
+    "settings": ("settings", tr("Settings")),
+    "settings_search": ("settings", tr("Settings")),
+    "clip": ("clip", tr("Clipboard")),
+    "clipboard": ("clip", tr("Clipboard")),
+    "emoji": ("emoji", tr("Emoji")),
+    "command": ("command", tr("Command")),
+    "url": ("web", tr("Web")),
+    "prefix": ("web", tr("Search engine")),
+    "copy": ("copy", tr("Calculator")),
+    "notice": ("settings", tr("Notice")),
 }
 
 
 def describe(row):
     kind = row["kind"]
     if kind == "setting":
-        return "settings", "设置"
+        return "settings", tr("Settings")
     if kind in ("url", "prefix") and row.get("engine"):
         engine = row["engine"]
         if engine in ("gpt", "cl"):
-            return "ai", "AI 对话"
-        return {"yt": "play", "gh": "code"}.get(engine, "web"), "网页"
+            return "ai", tr("AI chat")
+        return {"yt": "play", "gh": "code"}.get(engine, "web"), tr("Web")
     if kind == "local":
         if row["icon"] == "material:folder":
-            return "files", "文件夹"
+            return "files", tr("Folder")
         if row.get("snippet"):
-            return "doc", "正文"
+            return "doc", tr("Contents")
         ext = row["name"].rsplit(".", 1)[-1].lower() if "." in row["name"] else ""
         if ext == "pdf":
             return "pdf", "PDF"
         if ext in ("csv", "xlsx", "xls", "ods"):
             return "sheet", ext.upper()
         if ext in ("png", "svg", "gif", "jpeg", "jpg", "webp"):
-            return "picture", "图片"
+            return "picture", tr("Image")
         if ext in ("kdl", "py", "sh", "json", "js", "qml", "rs", "toml", "css", "html", "yaml"):
             return "code", ext.upper()
-        return "doc", ext.upper() if re.fullmatch(r"[a-z0-9]{1,5}", ext) else "文件"
+        return "doc", ext.upper() if re.fullmatch(r"[a-z0-9]{1,5}", ext) else tr("Files")
     if kind == "clip" and row.get("image"):
-        return "picture", "剪贴板"
+        return "picture", tr("Clipboard")
     if row.get("icon") == "material:currency_exchange":
-        return "fx", "汇率"
+        return "fx", tr("Exchange rate")
     return TYPES.get(kind, ("search", ""))
 
 

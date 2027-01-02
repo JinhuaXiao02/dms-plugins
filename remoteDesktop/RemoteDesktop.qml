@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Common
 import qs.Modules.Plugins
 import "ui"
 
@@ -14,6 +15,7 @@ PluginComponent {
     Component {
         id: disconnectPill
         StopSharingButton {
+            hint: I18n.trFor("remoteDesktop", "Disconnect and keep listening (%1 connected)").arg(clients)
             vertical: root.isVertical
             thickness: root.widgetThickness
             clients: RdpService.state.clients ?? 0
@@ -24,7 +26,7 @@ PluginComponent {
     }
 
     ccWidgetIcon: "desktop_windows"
-    ccWidgetPrimaryText: "远程桌面"
+    ccWidgetPrimaryText: I18n.trFor("remoteDesktop", "Remote Desktop")
     ccWidgetSecondaryText: RdpService.summary
     ccWidgetIsActive: RdpService.running
     onCcWidgetToggled: RdpService.toggle()

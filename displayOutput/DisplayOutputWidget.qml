@@ -159,7 +159,7 @@ PluginComponent {
                         topPadding: Theme.spacingL
                         bottomPadding: Theme.spacingL
                         horizontalAlignment: Text.AlignHCenter
-                        text: Config.text.noDisplays
+                        text: Config.labels(I18n).noDisplays
                         color: Theme.surfaceVariantText
                     }
                 }

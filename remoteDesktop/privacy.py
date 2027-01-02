@@ -9,6 +9,13 @@ import sys
 import tempfile
 import time
 
+# This file is also installed with rdp.py outside DMS.
+def tr(english, chinese):
+    code = (os.getenv("NIRIFLOW_LANG") or os.getenv("LC_ALL") or
+            os.getenv("LC_MESSAGES") or os.getenv("LANG", ""))
+    return chinese if re.match(r"^zh(?:[_.-]|$)", code, re.I) else english
+
+
 ROOT = Path.home() / ".local/lib/niriflow/rdp-privacy"
 def session_binary():
     # A running session may still use the old slot after a staged update.
@@ -72,7 +79,7 @@ def publish(login=None):
         return
     pid = compositor()
     if not pid:
-        raise RuntimeError("Niri 会话已结束")
+        raise RuntimeError(tr("Niri session ended", "Niri 会话已结束"))
     RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=RUNTIME, delete=False) as stream:
         stream.write(f"{pid} {login[0]} {login[1]} {time.monotonic_ns()}")
@@ -118,7 +125,7 @@ def status():
             error = state["error"]
             if (local and not error and state["mode"] == "watch" and
                     state["masked"] and not heartbeat_live()):
-                error = "未收到有效的输入保护信号，请核对本机屏幕"
+                error = tr("No valid input protection signal. Check the physical display.", "未收到有效的输入保护信号，请核对本机屏幕")
             return dict(managed=True, localControl=local, ready=ready,
                         mode=state["mode"], masked=state["masked"], error=error)
     except (OSError, KeyError, ValueError, AttributeError, TypeError):
@@ -154,14 +161,14 @@ class Connections:
             epoch, active = result
             return owner, epoch, active
         except self.glib.Error as exc:
-            raise RuntimeError("无法读取 Lamco 连接状态") from exc
+            raise RuntimeError(tr("Cannot read Lamco connection status", "无法读取 Lamco 连接状态")) from exc
 
 
 def journal(pid, since):
     text = run("journalctl", "--user", "--no-pager", "-b", "-o", "cat",
                f"_PID={pid}", "--since", f"@{since:.6f}", "-n", "200")
     if re.search(r"error compiling global|ShaderCompileError|error linking global", text, re.I):
-        raise RuntimeError("防窥着色器编译失败")
+        raise RuntimeError(tr("Privacy shader compilation failed", "防窥着色器编译失败"))
     return text
 
 
@@ -169,7 +176,7 @@ def load(path):
     # LoadConfigFile actions are ignored during ext-session-lock, even when
     # IPC reports success. Keep one watched root for both transitions.
     if path not in (MASK, SESSION):
-        raise ValueError("未知的防窥配置")
+        raise ValueError(tr("Unknown privacy configuration", "未知的防窥配置"))
     if local_control():
         if path == MASK:
             run(CONTROL, "msg", "action", "power-off-monitors")
@@ -184,7 +191,7 @@ def load(path):
     run(BINARY, "validate", "-c", path)
     pid = compositor()
     if not pid or not ACTIVE.is_file():
-        raise RuntimeError("需要重新登录 Biri 实验会话")
+        raise RuntimeError(tr("Sign in to the Biri session again", "需要重新登录 Biri 实验会话"))
     content = f'include "{path.name}"\n'
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
         pending = Path(tmp) / "active"
@@ -198,7 +205,7 @@ def load(path):
         if any("loaded config from" in line and str(ACTIVE) in line
                for line in text.splitlines()) and ACTIVE.read_text() == content:
             return
-    raise RuntimeError("未确认 Biri 加载" + ("防窥画面" if path == MASK else "正常画面"))
+    raise RuntimeError(tr("Biri did not confirm loading the ", "未确认 Biri 加载") + (tr("privacy mask", "防窥画面") if path == MASK else tr("normal display", "正常画面")))
 
 
 def requested():
@@ -304,9 +311,9 @@ def disconnect_failed_session(expected):
         ids = rdp.connections()
         if len(ids) == 1 and Connections().query() == expected:
             if rdp.request_disconnect(ids[0]):
-                print("原连接已变化或断开请求未被接受", file=sys.stderr)
+                print(tr("Connection changed or the disconnect request was rejected", "原连接已变化或断开请求未被接受"), file=sys.stderr)
     except FAILURES + (IndexError, TypeError):
-        print("无法确认原连接，保留监听并继续保护桌面", file=sys.stderr)
+        print(tr("Cannot verify the connection. Keeping the listener and desktop protection active.", "无法确认原连接，保留监听并继续保护桌面"), file=sys.stderr)
 
 
 def cleanup(failed):
@@ -336,19 +343,19 @@ def cleanup(failed):
             load(MASK)
             masked = True
         except FAILURES:
-            print("临时遮挡失败，仍将请求锁屏", file=sys.stderr)
+            print(tr("Masking failed. Still requesting a lock.", "临时遮挡失败，仍将请求锁屏"), file=sys.stderr)
     if failed and current and current[2] and (masked or pending):
         disconnect_failed_session(current)
     if pending:
         if not lock():
-            save(requested(), masked, "安全锁屏未确认，恢复监控后重试")
+            save(requested(), masked, tr("Lock not confirmed. Retrying when monitoring resumes.", "安全锁屏未确认，恢复监控后重试"))
             return
         # Do not clear pending here: the replacement checks DMS and the
         # latest epoch before it can restore the normal display.
     if masked and (failed or (current and current[2])):
         # A clean guard restart is not a remote disconnect. Do not
         # reveal a live session during the supervisor's restart delay.
-        save(requested(), True, "正在恢复远程桌面监控")
+        save(requested(), True, tr("Restoring remote desktop monitoring", "正在恢复远程桌面监控"))
         return
     if masked:
         load(SESSION)
@@ -357,7 +364,7 @@ def cleanup(failed):
 
 def worker():
     if not compositor():
-        raise RuntimeError("需要进入已安装远程模块的 Niri 会话")
+        raise RuntimeError(tr("Sign in to Niri with the remote module installed", "需要进入已安装远程模块的 Niri 会话"))
     stopped = False
 
     def stop(*_):
@@ -389,7 +396,7 @@ def worker():
             if unavailable is None:
                 unavailable = time.monotonic()
             if time.monotonic() - unavailable > 2:
-                save(mode, masked, "无法确认远程桌面状态，请检查 Lamco 本机修正版")
+                save(mode, masked, tr("Cannot verify desktop status. Check the patched Lamco build.", "无法确认远程桌面状态，请检查 Lamco 本机修正版"))
                 last = None
             time.sleep(.4)
             continue
@@ -455,7 +462,7 @@ def worker():
             now = time.time()
             journal(compositor(), checked)
             checked = now
-        values = (mode, masked, "未确认安全锁屏，正在重试" if pending else "")
+        values = (mode, masked, tr("Lock not confirmed. Retrying…", "未确认安全锁屏，正在重试") if pending else "")
         if values != last:
             save(*values)
             last = values
@@ -464,7 +471,7 @@ def worker():
 
 def control(action):
     if not compositor():
-        raise ValueError("当前会话未启用 NiriFlow 远程模块")
+        raise ValueError(tr("NiriFlow remote integration is unavailable in this session", "当前会话未启用 NiriFlow 远程模块"))
     if action == "emergency":
         if requested() == "preview":
             set_mode("off")
@@ -491,22 +498,22 @@ def control(action):
             DISABLED.touch(mode=0o600)
     elif action in ("privacy-on", "privacy-off", "privacy-preview"):
         if not can_mask():
-            raise ValueError("请先安装 Niri 防窥补丁并重新登录")
+            raise ValueError(tr("Install the Niri privacy patch and sign in again", "请先安装 Niri 防窥补丁并重新登录"))
         if action == "privacy-preview":
             if requested() != "off" or Connections().query()[2]:
-                raise ValueError("请先结束共享和防窥再预览")
+                raise ValueError(tr("End sharing and privacy mode before previewing", "请先结束共享和防窥再预览"))
             set_mode("preview")
         else:
             set_mode("watch" if action == "privacy-on" else "off")
     else:
-        raise ValueError("未知的防窥操作")
+        raise ValueError(tr("Unknown privacy action", "未知的防窥操作"))
     run("systemctl", "--user", "start", SERVICE, timeout=8)
     if action.startswith("privacy-"):
         for _ in range(25):
             if status()["mode"] == requested():
                 return
             time.sleep(.08)
-        raise RuntimeError("等待远程桌面监控响应超时")
+        raise RuntimeError(tr("Timed out waiting for the remote desktop monitor", "等待远程桌面监控响应超时"))
 
 
 if __name__ == "__main__":

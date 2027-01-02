@@ -158,7 +158,7 @@ Singleton {
             }
             let list;
             try {
-                list = b.parse(output);
+                list = b.parse(output, Config.labels(I18n).builtIn);
             } catch (e) {
                 console.warn("displayOutput: cannot parse outputs:", e);
                 return;
@@ -388,7 +388,7 @@ Singleton {
             stepSeq++;
             Proc.runCommand("displayOutput:step:" + stepSeq, step.exec, (out, code) => {
                 if (!backend().accepted(code, out)) {
-                    notify("error", Config.text.notice.rejected, (out || "退出码 " + code).trim());
+                    notify("error", Config.labels(I18n).notice.rejected, (out || I18n.trFor("displayOutput", "Exit code ") + code).trim());
                     refreshSoon();
                     if (failed)
                         failed();
@@ -493,13 +493,13 @@ Singleton {
         const first = check();
         if (first.error) {
             if (first.toast)
-                notify("warning", Config.text.notice.blocked, first.error);
+                notify("warning", Config.labels(I18n).notice.blocked, first.error);
             return "ERROR: " + first.error;
         }
         refresh(() => {
             const r = check();
             if (r.error) {
-                notify("warning", Config.text.notice.blocked, r.error);
+                notify("warning", Config.labels(I18n).notice.blocked, r.error);
                 return;
             }
             if (!r.steps.length)
@@ -529,9 +529,9 @@ Singleton {
     function usable(name) {
         const m = find(name);
         if (!m)
-            return { error: "找不到显示输出 " + name };
+            return { error: I18n.trFor("displayOutput", "Output not found: ") + name };
         if (!m.enabled)
-            return { error: name + " 已关闭" };
+            return { error: name + I18n.trFor("displayOutput", " is off") };
         return { mon: m };
     }
 
@@ -539,11 +539,11 @@ Singleton {
         return submit(() => {
             const m = find(name);
             if (!m)
-                return { error: "找不到显示输出 " + name };
+                return { error: I18n.trFor("displayOutput", "Output not found: ") + name };
             if (m.enabled === on)
                 return { steps: [] };
             if (!on && activeCount <= 1)
-                return { error: Config.text.cannotDisableLast, toast: true };
+                return { error: Config.labels(I18n).cannotDisableLast, toast: true };
             return { steps: backend().setEnabled(monitors, name, on, layoutHome) };
         });
     }
@@ -556,7 +556,7 @@ Singleton {
                 return u;
             const offered = Modes.rates(u.mon, width, height);
             if (offered.length === 0)
-                return { error: `${name} 不支持 ${width}×${height} 分辨率` };
+                return { error: I18n.trFor("displayOutput", "%1 does not support %2×%3").arg(name).arg(width).arg(height) };
             const rate = refresh === undefined ? Modes.rateForResolution(u.mon, width, height) : Modes.closest(offered, refresh);
             if (u.mon.width === width && u.mon.height === height && Math.abs(u.mon.refresh - rate) < 0.01)
                 return { steps: [] };
@@ -586,7 +586,7 @@ Singleton {
                 return u;
             const s = clampScale(scale);
             if (!scaleFits(u.mon, s))
-                return { error: "缩放比例 " + s + " 不适用于分辨率 " + u.mon.width + "x" + u.mon.height + "，缩放后的宽高必须为整数像素" };
+                return { error: I18n.trFor("displayOutput", "Scale ") + s + I18n.trFor("displayOutput", " is not valid for ") + u.mon.width + "x" + u.mon.height + I18n.trFor("displayOutput", ". The scaled dimensions must be whole pixels.") };
             if (Math.abs(s - u.mon.scale) < 0.001)
                 return { steps: [] };
             return { steps: backend().setScale(monitors, name, s) };
@@ -621,7 +621,7 @@ Singleton {
             if (u.mon.mirrorOf === source)
                 return { steps: [] };
             if (source && mirrorSources(target).indexOf(source) < 0)
-                return { error: source + " 无法镜像到 " + target };
+                return { error: source + I18n.trFor("displayOutput", " cannot mirror to ") + target };
             return { steps: backend().setMirror(monitors, target, source, layoutHome) };
         });
     }
@@ -633,7 +633,7 @@ Singleton {
                 return u;
             const t = Math.round(transform);
             if (t < 0 || t > 7)
-                return { error: "旋转参数须在 0 到 7 之间" };
+                return { error: I18n.trFor("displayOutput", "Rotation must be between 0 and 7") };
             if (u.mon.transform === t)
                 return { steps: [] };
             return { steps: backend().setTransform(monitors, name, t) };
@@ -644,7 +644,7 @@ Singleton {
     function applyPreset(id, opts) {
         const confirm = !!(opts && opts.confirm);
         return submit(() => {
-            const r = Layout.preset(id, monitors, layoutHome);
+            const r = Layout.preset(id, monitors, layoutHome, I18n);
             if (r.error)
                 return { error: r.error, toast: true };
             if (Layout.currentPreset(monitors) === id && (id !== "extend" || Layout.matches(monitors, r.spec)))
@@ -805,7 +805,7 @@ Singleton {
     function saveToDmsNow(quiet) {
         const st = DisplayConfigState;
         if (st.readOnly) {
-            notify("error", Config.text.notice.saveFailed, Config.text.notice.readOnly);
+            notify("error", Config.labels(I18n).notice.saveFailed, Config.labels(I18n).notice.readOnly);
             return;
         }
         st.outputs = st.buildOutputsMap();
@@ -896,7 +896,7 @@ Singleton {
             const entry = put(all);
             st.writeMonitorsJson(json, ok => {
                 if (!ok) {
-                    notify("error", Config.text.notice.saveFailed, "monitors.json");
+                    notify("error", Config.labels(I18n).notice.saveFailed, "monitors.json");
                     return;
                 }
                 const profiles = JSON.parse(JSON.stringify(st.validatedProfiles));
@@ -909,12 +909,12 @@ Singleton {
                 const settings = st.backendSettingsFromConfig(entry);
                 const written = done => {
                     if (!done) {
-                        notify("error", Config.text.notice.saveFailed, "显示输出配置");
+                        notify("error", Config.labels(I18n).notice.saveFailed, I18n.trFor("displayOutput", "Display configuration"));
                         return;
                     }
                     st.reloadSavedOutputs();
                     if (!quiet)
-                        notify("success", Config.text.notice.saved, Config.text.notice.savedBody);
+                        notify("success", Config.labels(I18n).notice.saved, Config.labels(I18n).notice.savedBody);
                 };
                 // The live state already matches; skip Hyprland's config reload.
                 if (hypr)
@@ -969,7 +969,7 @@ Singleton {
                 }
                 if (verifyAttempt >= Config.timing.signalRetries) {
                     verifyQueue = [];
-                    notify("error", Config.text.notice.noSignal(dark.join(", ")), Config.text.notice.noSignalBody);
+                    notify("error", Config.labels(I18n).notice.noSignal(dark.join(", ")), Config.labels(I18n).notice.noSignalBody);
                     return;
                 }
                 verifyAttempt++;
@@ -995,7 +995,7 @@ Singleton {
 
     function keepChanges() {
         if (!pendingConfirm)
-            return "ERROR: 没有待确认的更改";
+            return I18n.trFor("displayOutput", "ERROR: No changes to confirm");
         pendingConfirm = null;
         saveToDms();
         return "OK";
@@ -1003,7 +1003,7 @@ Singleton {
 
     function revertChanges() {
         if (!pendingConfirm)
-            return "ERROR: 没有可还原的更改";
+            return I18n.trFor("displayOutput", "ERROR: No changes to revert");
         const spec = pendingConfirm.snapshot;
         pendingConfirm = null;
         // Don't let the change guard re-apply what is being reverted.
@@ -1013,7 +1013,7 @@ Singleton {
             const wereOff = monitors.filter(m => !m.enabled).map(m => m.name);
             runEnabling(backend().applyLayout(monitors, spec), () => {
                 verifyLit(wereOff);
-                notify("info", Config.text.notice.reverted, "");
+                notify("info", Config.labels(I18n).notice.reverted, "");
             });
         });
         return "OK";
@@ -1161,7 +1161,7 @@ Singleton {
                     return;
                 }
                 runMoves(plan.moves, plan.active, backendId === "hyprland" ? focus : st.focused, st, () => {
-                    notify("success", Config.text.notice.workspacesRestored, Config.text.notice.workspacesRestoredBody(plan.moves.length));
+                    notify("success", Config.labels(I18n).notice.workspacesRestored, Config.labels(I18n).notice.workspacesRestoredBody(plan.moves.length));
                     // Hyprland shows plan.active as part of the moves; niri
                     // addresses workspaces by index, which the moves changed.
                     if (backendId === "niri")
@@ -1211,7 +1211,7 @@ Singleton {
             // What `to` showed before (normal-setup record, else right now).
             const want = (workspaceHome && workspaceHome.active && workspaceHome.active[to]) || st.active[to] || "";
             runMoves(moves, {}, "", st, () => {
-                notify("info", Config.text.notice.workspacesMoved, Config.text.notice.workspacesMovedBody(moves.length, to));
+                notify("info", Config.labels(I18n).notice.workspacesMoved, Config.labels(I18n).notice.workspacesMovedBody(moves.length, to));
                 // niri addresses workspaces by index, which the moves changed:
                 // look it up again, then show it on `to` and focus that output.
                 readWorkspaces(st2 => {
@@ -1300,9 +1300,9 @@ Singleton {
             return false;
         knownOutputs = sorted;
         for (const n of added)
-            notify("connected", Config.text.notice.connected, describeMon(find(n)));
+            notify("connected", Config.labels(I18n).notice.connected, describeMon(find(n)));
         for (const n of removed)
-            notify("disconnected", Config.text.notice.disconnected, lastDescriptions[n] || n);
+            notify("disconnected", Config.labels(I18n).notice.disconnected, lastDescriptions[n] || n);
         if (added.length && backendId === "niri")
             enforceOffTimer.restart();
         // A new monitor gets a new I2C bus; let it settle before probing DDC/CI.
@@ -1390,7 +1390,7 @@ Singleton {
         if (!autoFallbackEnabled() || monitors.length === 0 || activeCount > 0)
             return;
         const target = (Config.fallback.preferInternal && monitors.find(m => m.internal)) || monitors[0];
-        notify("info", Config.text.notice.fallback, Config.text.notice.fallbackBody(target.label || target.name));
+        notify("info", Config.labels(I18n).notice.fallback, Config.labels(I18n).notice.fallbackBody(target.label || target.name));
         runEnabling(backend().wake(monitors, target.name), () => verifyLit([target.name]));
     }
 
@@ -1455,7 +1455,7 @@ Singleton {
             return;
         }
         if (!wlMirrorAvailable) {
-            notify("error", Config.text.notice.wlMirrorMissing, Config.text.notice.wlMirrorMissingBody);
+            notify("error", Config.labels(I18n).notice.wlMirrorMissing, Config.labels(I18n).notice.wlMirrorMissingBody);
             return;
         }
         const proc = wlMirrorComponent.createObject(root, {
@@ -1491,7 +1491,7 @@ Singleton {
                 const next = Object.assign({}, wlMirrors);
                 delete next[t];
                 wlMirrors = next;
-                notify("info", Config.text.notice.mirrorStopped, Config.text.notice.mirrorStoppedBody(t));
+                notify("info", Config.labels(I18n).notice.mirrorStopped, Config.labels(I18n).notice.mirrorStoppedBody(t));
                 proc.destroy();
                 refreshSoon();
                 return;
@@ -1571,7 +1571,7 @@ Singleton {
     function setBacklight(value) {
         const id = backlightDevice();
         if (!id)
-            return "ERROR: 未检测到背光设备";
+            return I18n.trFor("displayOutput", "ERROR: No backlight detected");
         BrightnessService.setBrightness(Math.round(value), id, false);
         return "OK";
     }

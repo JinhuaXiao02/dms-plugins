@@ -74,13 +74,13 @@ Scope {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spacingXXS
                             StyledText {
-                                text: Config.text.confirm.title
+                                text: Config.labels(I18n).confirm.title
                                 font.pixelSize: Theme.fontSizeMedium + 1
                                 font.weight: Font.Medium
                                 color: Theme.surfaceText
                             }
                             StyledText {
-                                text: Config.text.confirm.body(root.service.pendingConfirm ? root.service.pendingConfirm.remaining : 0)
+                                text: Config.labels(I18n).confirm.body(root.service.pendingConfirm ? root.service.pendingConfirm.remaining : 0)
                                 font.pixelSize: Theme.fontSizeSmall
                                 font.features: { "tnum": 1 }
                                 color: Theme.surfaceVariantText
@@ -110,12 +110,12 @@ Scope {
                         anchors.right: parent.right
                         spacing: Theme.spacingS
                         DButton {
-                            text: Config.text.confirm.revert
+                            text: Config.labels(I18n).confirm.revert
                             variant: "text"
                             onClicked: root.service.revertChanges()
                         }
                         DButton {
-                            text: Config.text.confirm.keep
+                            text: Config.labels(I18n).confirm.keep
                             variant: "filled"
                             onClicked: root.service.keepChanges()
                         }

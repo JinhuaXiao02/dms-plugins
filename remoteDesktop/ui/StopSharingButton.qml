@@ -12,7 +12,7 @@ Rectangle {
     signal stopRequested(string expected)
 
     readonly property int size: Math.max(18, Math.min(32, thickness))
-    readonly property string hint: "断开当前远程连接，保留服务（" + clients + " 个连接）"
+    property string hint: "Disconnect and keep listening"
     implicitWidth: vertical ? size : Math.round(size * 2.05)
     implicitHeight: vertical ? Math.round(size * 2.05) : size
     radius: size / 2

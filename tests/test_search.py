@@ -263,7 +263,7 @@ class Search(unittest.TestCase):
         path = docs.CACHE / "ecb.xml"
         os.utime(path, (0, 0))
         get.side_effect = OSError()
-        self.assertIn("离线缓存", search.query("美元兑人民币", [])[0]["comment"])
+        self.assertIn(search.tr(" · offline cache"), search.query("美元兑人民币", [])[0]["comment"])
         path.write_bytes(xml.replace(str(today).encode(), str(today - dt.timedelta(days=9)).encode()))
         self.assertEqual(search.query("人民币转美元", [])[0]["kind"], "notice")
         path.unlink()

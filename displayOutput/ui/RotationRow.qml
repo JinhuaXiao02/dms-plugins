@@ -12,17 +12,17 @@ SettingRow {
 
     signal transformRequested(int transform)
 
-    label: Config.text.rows.rotation
+    label: Config.labels(I18n).rows.rotation
 
     DDropdown {
         width: parent.width
         anchors.verticalCenter: parent.verticalCenter
         dropdownWidth: width
         transientSurfaceTracker: root.tracker
-        options: Config.text.rotations
-        currentValue: Config.text.rotations[root.mon.transform] || Config.text.rotations[0]
+        options: Config.labels(I18n).rotations
+        currentValue: Config.labels(I18n).rotations[root.mon.transform] || Config.labels(I18n).rotations[0]
         onValueChanged: value => {
-            const t = Config.text.rotations.indexOf(value);
+            const t = Config.labels(I18n).rotations.indexOf(value);
             if (t >= 0 && t !== root.mon.transform)
                 root.transformRequested(t);
         }

@@ -1,14 +1,11 @@
-# NiriFlow 更新
+# NiriFlow Update
 
-在 DMS 设置 → 插件中启用「NiriFlow 更新」，打开齿轮。只有打开此页才查询项目更新。没有定时任务，不会在登录时自动更新。
+English · [简体中文](README.zh-CN.md)
 
-- 「更新 NiriFlow」跟随官方 main，显示当前和目标提交。使用项目锁定的插件和已安装的远程组件，不替你启用远程访问或更改桌面布局。显示当前的 Niri 防窥补丁版本。替换正在使用的补丁程序需要先注销。旧 Biri 安装继续使用备用位置。
-- 「检查系统更新」单独检查发行版包。确认后打开终端，使用系统自己的提权提示和包管理器。Arch 系包含完整系统升级。插件不读取密码。
-- 需要配套的 NiriFlow 主仓库及其 ~/.local/bin/niriflow 入口。项目目录需保留，使用干净的 main 分支。界面只调用预定义的更新操作。手动更新和恢复见 [主项目维护说明](https://github.com/JinhuaXiao02/niriflow/blob/main/docs/maintenance.md)。
+Enable the plugin and open its gear in **DMS Settings → Plugins**. Keep the NiriFlow checkout and its launcher at `~/.local/bin/niriflow`.
 
-## 兼容性与恢复
-
-- 兼容性表按本机 Niri 和 DMS 组合判断，Lamco 单独对照补丁版本。打开页面会读取缓存，超过六小时会查询上游发布和当前项目提交的云端测试结果，也可手动刷新。无法读取的版本显示为横线。
-- 云端每周及推送后重新构建两项锁定的补丁。本机测试需要编译工具、开发库和数 GB 临时空间。产物仅用于校验，不安装。日志在 `~/.local/state/niriflow/update-center/build.log`。
-- 「撤销上次项目更新」只恢复最近通过该页面更新时改动的代码、插件和远程组件。执行前核对恢复点及文件变动，遇到冲突停止。没有恢复点时按钮不可用。系统软件包、内核和驱动不在范围内。
-- 「切回官方 Niri」仅撤回受管的防窥启动项和切屏监听，保留远程服务、认证与应用。重新登录生效。需要再次启用时，在主项目运行 `./niriflow rdp --rdp-backend dpms`。
+- **Update NiriFlow** checks main, shows the planned changes and updates installed components. It preserves the personal desktop layout and does not enable remote access.
+- **Compatibility** compares the installed Niri and DMS pair and the Lamco baseline. Upstream lookups are cached for six hours. Use Refresh to query again.
+- **Patch builds** shows the CI result for the current commit. Local tests need build tools, internet access or cached sources and several GB of temporary space. They do not deploy binaries. See `~/.local/state/niriflow/update-center/build.log`.
+- **Undo project update** checks that the backup and current files still match before restoring the last changes made by this page. **Use stock Niri** disables the privacy launcher at the next login.
+- **System updates** open a terminal for separate approval. Arch-based systems perform a full upgrade. Project rollback does not downgrade system packages, kernels or drivers.

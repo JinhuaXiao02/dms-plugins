@@ -11,6 +11,7 @@ from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
 import documents as docs
+from nf_language import tr
 
 URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 CODES = set(
@@ -59,7 +60,7 @@ PAIR = re.compile(
 
 
 def parse(text):
-    match = PAIR.fullmatch(text.upper().removeprefix("=").removesuffix("汇率").strip())
+    match = PAIR.fullmatch(text.upper().removeprefix("=").removesuffix("汇率").removesuffix(" EXCHANGE RATE").strip())
     if not match or (match["amount"] and match["prefix"]):
         return
     base, quote = (ALIASES.get(match[k], match[k]) for k in ("base", "quote"))
@@ -119,16 +120,16 @@ def load():
     except ERRORS:
         if cached:
             return (*cached, True)
-        raise ValueError("暂时无法获取汇率，请检查网络后重试") from None
+        raise ValueError(tr("Exchange rates unavailable. Check the connection and try again.")) from None
 
 
 def quote(pair):
     amount, base, target = pair
     date, rates, offline = load()
     if (dt.datetime.now(dt.timezone.utc).date() - date).days > 7:
-        raise ValueError("汇率已过期，请联网更新")
+        raise ValueError(tr("Exchange rates expired. Connect to refresh."))
     if base not in rates or target not in rates:
-        raise ValueError("该日没有此币种的参考汇率")
+        raise ValueError(tr("No reference rate for this currency on that date"))
     with localcontext() as ctx:
         ctx.prec = 40
         rate = rates[target] / rates[base]
@@ -136,7 +137,7 @@ def quote(pair):
         # Retain significant digits for one-unit queries and tiny amounts.
         value = f"{total:.8g}" if amount == 1 or total < 1 else f"{total:.2f}"
         label = f"{value} {target}"
-        detail = f"{amount} {base} · 1 {base} ≈ {rate:.6g} {target} · 欧洲央行 {date}"
+        detail = tr("{0} {1} · 1 {1} ≈ {2:.6g} {3} · ECB {4}").format(amount, base, rate, target, date)
         if offline:
-            detail += " · 离线缓存"
+            detail += tr(" · offline cache")
         return label, detail

@@ -16,6 +16,7 @@ import shlex
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nf_language import LANG, tr
 import dms_bridge
 import documents as docs
 import quick
@@ -81,12 +82,14 @@ def apps():
                     or data.getboolean("Hidden", False)
                 ):
                     continue
-                name = data.get("Name[zh_CN]") or data.get("Name[zh]") or data["Name"]
+                chinese = data.get("Name[zh_CN]") or data.get("Name[zh]")
+                name = (chinese if LANG == "zh" else data.get("Name[en]")) or data["Name"]
                 names = list(
                     dict.fromkeys(
                         v
                         for v in [
                             name,
+                            chinese,
                             data["Name"],
                             data.get("GenericName[zh_CN]"),
                             ALIASES.get(path.stem),
@@ -145,7 +148,7 @@ def app_index():
         os.getenv("XDG_DATA_HOME", str(Path.home() / ".local/share")),
         *os.getenv("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":"),
     ]
-    path = docs.CACHE / "apps-v2.json"
+    path = docs.CACHE / f"apps-v3-{LANG}.json"
     try:
         stamps = [
             [str(p), p.stat().st_mtime_ns]
@@ -239,7 +242,7 @@ def launchers(text, mode, index, fuzzy="loose", extra=None):
             if score and (
                 mode == "app" or (text not in name.casefold() and text not in id_.casefold())
             ):
-                result.append((score, item(name, "应用 · " + id_, "apps", "app", id_)))
+                result.append((score, item(name, tr("App · ") + id_, "apps", "app", id_)))
     if mode in ("all", "w"):
         for w in windows():
             title = w.get("title") or ""
@@ -251,7 +254,7 @@ def launchers(text, mode, index, fuzzy="loose", extra=None):
                         score + 5,
                         item(
                             title[:110] or app,
-                            "切换窗口 · " + app,
+                            tr("Switch to window · ") + app,
                             "flip_to_front",
                             "window",
                             str(w["id"]),
@@ -273,8 +276,8 @@ def query(raw, index, standalone=False):
     if head in data["engines"] and tail:
         return [
             item(
-                "搜索 " + tail,
-                "回车后发送至 " + urlsplit(data["engines"][head]).hostname,
+                tr("Search ") + tail,
+                tr("Press Enter to send to ") + urlsplit(data["engines"][head]).hostname,
                 "public",
                 "url",
                 quick.url(data["engines"][head], tail),
@@ -283,15 +286,15 @@ def query(raw, index, standalone=False):
     pair = rates.parse(text)
     if pair:
         if not data["launcher"]["currency"]:
-            return [item("已关闭汇率查询", "在 NiriFlow 搜索设置中启用", "settings", "settings", "")]
+            return [item(tr("Currency conversion is off"), tr("Enable in NiriFlow Search settings"), "settings", "settings", "")]
         try:
             label, detail = rates.quote(pair)
             return [item(label, detail, "currency_exchange", "copy", label)]
         except ValueError as error:
-            return [item("无可用汇率", str(error), "cloud_off", "notice", "")]
+            return [item(tr("No exchange rate available"), str(error), "cloud_off", "notice", "")]
     value = quick.answer(text)
     if value:
-        return [item(value, "计算 / 换算 · 回车复制", "calculate", "copy", value)]
+        return [item(value, tr("Calculate or convert · Enter to copy"), "calculate", "copy", value)]
     if text.startswith("="):
         return []
     mode = MODES.get(head, "all") if tail or head == "win" else "all"
@@ -309,8 +312,8 @@ def scoped(text, mode, index, data, standalone=True):
     ):
         return [
             item(
-                "选择搜索目录",
-                "在插件设置中添加文件夹，或运行 niriflow search",
+                tr("Choose folders to search"),
+                tr("Add folders in plugin settings or run niriflow search"),
                 "folder_open",
                 "settings",
                 "",
@@ -318,7 +321,7 @@ def scoped(text, mode, index, data, standalone=True):
         ]
     if mode == "doc" and "content" not in data["folders"].values():
         return [
-            item("选择正文索引目录", "在搜索位置中选择「名称和正文」", "description", "settings", "")
+            item(tr("Choose folders to index"), tr("Select Names and contents in Search locations"), "description", "settings", "")
         ]
     res = []
     if mode == "all" and not docs.path_query(text):
@@ -351,7 +354,7 @@ def scoped(text, mode, index, data, standalone=True):
             if path in seen:
                 continue
             seen.add(path)
-            label = "文件夹" if kind == "dir" else ("正文" if snippet else "文件")
+            label = tr("Folder") if kind == "dir" else (tr("Contents") if snippet else tr("Files"))
             res.append(
                 item(
                     path.name,
@@ -365,10 +368,10 @@ def scoped(text, mode, index, data, standalone=True):
             res[-1]["score"] = score
             res[-1]["snippet"] = snippet
             res[-1]["actions"] = [
-                {"name": "打开所在目录", "icon": "folder_open", "action": "open_folder"},
-                {"name": "复制路径", "icon": "content_copy", "action": "copy_path"},
+                {"name": tr("Open containing folder"), "icon": "folder_open", "action": "open_folder"},
+                {"name": tr("Copy path"), "icon": "content_copy", "action": "copy_path"},
                 {
-                    "name": "在终端打开" if kind == "dir" else "打开方式…",
+                    "name": tr("Open in terminal") if kind == "dir" else tr("Open with…"),
                     "icon": "terminal" if kind == "dir" else "open_in_new",
                     "action": "open_terminal" if kind == "dir" else "open_with",
                 },
@@ -432,7 +435,7 @@ def serve():
             response = {
                 "seq": request.get("seq"),
                 "results": [],
-                "error": "搜索失败，请检查本机搜索设置",
+                "error": tr("Search failed. Check local search settings."),
             }
         send(response)
     worker.shutdown()
@@ -441,7 +444,7 @@ def serve():
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(
-        prog="niriflow search", description="本机搜索目录、正文索引及自定义网页搜索"
+        prog="niriflow search", description=tr("Local search folders, content indexing and web search")
     )
     cmd = parser.add_subparsers(dest="action")
     for name in ("serve", "index", "refresh", "status", "manage"):

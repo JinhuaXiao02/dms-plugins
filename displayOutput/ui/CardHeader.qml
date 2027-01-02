@@ -53,7 +53,7 @@ Item {
         }
         StyledText {
             width: parent.width
-            text: Modes.summary(root.mon, Config.text)
+            text: Modes.summary(root.mon, Config.labels(I18n))
             font.pixelSize: Theme.fontSizeSmall - 1
             color: Theme.surfaceVariantText
             elide: Text.ElideRight

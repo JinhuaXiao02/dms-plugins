@@ -1,4 +1,5 @@
 import QtQuick
+import qs.Common
 import Quickshell
 import Quickshell.Io
 import qs.Services
@@ -13,10 +14,20 @@ Item {
     property var results: []
     property bool ready: false
 
+    Connections {
+        target: I18n
+        function onLocaleApplied() {
+            helper.running = false;
+            root.requested = "";
+            root.results = [];
+            root.seq++;
+        }
+    }
+
     function getItems(query) {
         const text = (query || "").trim();
         if (!text)
-            return [{name: "NiriFlow 搜索", comment: "f 文件 · d 目录 · doc 正文 · app 应用 · win 窗口 · = 计算 · web 网页", icon: "material:manage_search", kind: "settings"}];
+            return [{name: I18n.trFor("flowSearch", "NiriFlow Search"), comment: I18n.trFor("flowSearch", "f files · d folders · doc contents · app apps · win windows · = calculate · web online"), icon: "material:manage_search", kind: "settings"}];
         if (text !== requested || (lastReply && Date.now() - lastReply > 3000)) {
             requested = text;
             lastReply = 0;
@@ -57,6 +68,7 @@ Item {
     }
     Process {
         id: helper
+        environment: ({"NIRIFLOW_LANG": SessionData.locale || Qt.locale().name})
         stdinEnabled: true
         onStarted: {
             root.ready = true;

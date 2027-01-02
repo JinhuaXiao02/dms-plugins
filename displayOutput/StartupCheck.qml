@@ -8,8 +8,8 @@ QtObject {
         if (CompositorService.isNiri || CompositorService.isHyprland)
             return null;
         return {
-            "title": I18n.tr("显示器切换需要 Niri 或 Hyprland"),
-            "details": I18n.tr("本插件通过 niri msg 或 hyprctl eval 调整显示输出，仅支持 Niri 和 Hyprland 0.57 及以上版本。")
+            "title": (I18n.trFor("displayOutput", "Display Output requires Niri or Hyprland")),
+            "details": (I18n.trFor("displayOutput", "This plugin uses niri msg or hyprctl eval. It supports Niri and Hyprland 0.57 or later."))
         };
     }
 }

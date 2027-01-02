@@ -18,6 +18,11 @@ PluginSettings {
         property var request: ({})
         property string message: ""
 
+        Connections {
+            target: I18n
+            function onLocaleApplied() { panel.run("status"); }
+        }
+
         function run(action, key, value) {
             if (task.running || !root.pluginService)
                 return;
@@ -32,6 +37,7 @@ PluginSettings {
         Component.onCompleted: Qt.callLater(loadValue)
         Process {
             id: task
+            environment: ({"NIRIFLOW_LANG": SessionData.locale || Qt.locale().name})
             stdinEnabled: true
             onStarted: write(JSON.stringify(panel.request) + "\n")
             stdout: SplitParser {
@@ -64,23 +70,23 @@ PluginSettings {
             Layout.preferredWidth: 138
             showLabel: true
             dropdownWidth: 138
-            options: ["仅名称", "名称和正文", "排除"]
+            options: [I18n.trFor("flowSearch", "Names only"), I18n.trFor("flowSearch", "Names and contents"), I18n.trFor("flowSearch", "Exclude")]
             optionValues: ["names", "content", "exclude"]
         }
         Caption {
-            text: "搜索位置"
+            text: I18n.trFor("flowSearch", "Search locations")
             font.bold: true
             font.pixelSize: 18
         }
         Caption {
-            text: "只搜索你添加的目录（含子目录）。正文会保存在本机索引中。跳过凭据、缓存和符号链接。"
+            text: I18n.trFor("flowSearch", "Only added folders and their subfolders are searched. Indexed text stays on this device. Credentials, caches and symbolic links are skipped.")
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "隐藏文件和隐藏目录 · 仅按名称搜索，始终跳过正文" }
+            Caption { text: I18n.trFor("flowSearch", "Include hidden files and folders by name only") }
             DButton {
                 variant: "tonal"
-                text: panel.info.hidden ? "已开启 · 点击关闭" : "已关闭 · 点击开启"
+                text: panel.info.hidden ? I18n.trFor("flowSearch", "On · Disable") : I18n.trFor("flowSearch", "Off · Enable")
                 enabled: !task.running
                 onClicked: panel.run("hidden", panel.info.hidden ? "off" : "on")
             }
@@ -97,41 +103,41 @@ PluginSettings {
                 }
                 DButton {
                     variant: "text"
-                    text: "移除"
+                    text: I18n.trFor("flowSearch", "Remove")
                     onClicked: panel.run("remove", parent.modelData)
                 }
             }
         }
         FolderDialog {
             id: chooser
-            title: "添加本地搜索目录"
+            title: I18n.trFor("flowSearch", "Add a local folder")
             onAccepted: path.text = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
         }
         RowLayout {
             Layout.fillWidth: true
-            DTextField { id: path; Layout.fillWidth: true; placeholderText: "选择文件夹或输入绝对路径" }
-            DButton { variant: "tonal"; text: "浏览…"; onClicked: chooser.open() }
+            DTextField { id: path; Layout.fillWidth: true; placeholderText: I18n.trFor("flowSearch", "Choose a folder or enter an absolute path") }
+            DButton { variant: "tonal"; text: I18n.trFor("flowSearch", "Browse…"); onClicked: chooser.open() }
             AccessMode { id: access; currentValue: "names"; onValueChanged: value => currentValue = value }
             DButton {
-                text: "添加"
+                text: I18n.trFor("flowSearch", "Add")
                 enabled: !task.running && path.text.trim().length > 0
                 onClicked: panel.run("add", path.text, access.currentValue)
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: (panel.info.busy ? "正在更新索引… " : "已索引 ") + panel.info.count + " 项" + (panel.info.failed ? "，提取失败 " + panel.info.failed + " 项" : "") }
-            DButton { variant: "tonal"; text: "查看状态"; onClicked: panel.run("status") }
-            DButton { text: "更新索引"; onClicked: panel.run("refresh") }
+            Caption { text: (panel.info.busy ? I18n.trFor("flowSearch", "Indexing… ") : I18n.trFor("flowSearch", "Indexed ")) + panel.info.count + I18n.trFor("flowSearch", " items") + (panel.info.failed ? I18n.trFor("flowSearch", ", failed to extract ") + panel.info.failed + I18n.trFor("flowSearch", " items") : "") }
+            DButton { variant: "tonal"; text: I18n.trFor("flowSearch", "Status"); onClicked: panel.run("status") }
+            DButton { text: I18n.trFor("flowSearch", "Update index"); onClicked: panel.run("refresh") }
         }
-        Caption { visible: panel.info.missing.length > 0; text: "缺少工具 " + panel.info.missing.join("、") }
+        Caption { visible: panel.info.missing.length > 0; text: I18n.trFor("flowSearch", "Missing tools: ") + panel.info.missing.join(I18n.trFor("flowSearch", ", ")) }
         Caption { text: panel.message; visible: text.length > 0; color: Theme.error }
-        Caption { text: "独立搜索窗口 · " + (panel.info.shortcut || "自定义快捷键"); font.bold: true; font.pixelSize: 18 }
+        Caption { text: I18n.trFor("flowSearch", "Search window · ") + (panel.info.shortcut || I18n.trFor("flowSearch", "Custom shortcut")); font.bold: true; font.pixelSize: 18 }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "搜索框宽度" }
+            Caption { text: I18n.trFor("flowSearch", "Search width") }
             Repeater {
-                model: [{label: "小巧", px: 460}, {label: "紧凑", px: 560}, {label: "原版", px: 710}]
+                model: [{label: I18n.trFor("flowSearch", "Small"), px: 460}, {label: I18n.trFor("flowSearch", "Compact"), px: 560}, {label: I18n.trFor("flowSearch", "Original"), px: 710}]
                 delegate: DButton {
                     required property var modelData
                     text: modelData.label + " " + modelData.px
@@ -146,7 +152,7 @@ PluginSettings {
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "自定义宽度（400–1000 像素）" }
+            Caption { text: I18n.trFor("flowSearch", "Custom width (400–1000 px)") }
             DTextField {
                 id: customWidth
                 Layout.preferredWidth: 108
@@ -154,7 +160,7 @@ PluginSettings {
                 validator: IntValidator { bottom: 400; top: 1000 }
             }
             DButton {
-                text: "应用"
+                text: I18n.trFor("flowSearch", "Apply")
                 enabled: !task.running && Number(customWidth.text) >= 400 && Number(customWidth.text) <= 1000
                 onClicked: {
                     panel.run("option", "width", customWidth.text);
@@ -164,7 +170,7 @@ PluginSettings {
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "最多显示的结果行数 · 超出时可滚动" }
+            Caption { text: I18n.trFor("flowSearch", "Maximum visible rows · Scroll for more") }
             DButton {
                 variant: "tonal"
                 text: "−"
@@ -184,11 +190,11 @@ PluginSettings {
                 onClicked: panel.run("option", "rows", String(panel.info.launcher.rows + 1))
             }
         }
-        Caption { text: "下次打开搜索时生效。小屏幕上会自动收窄，搜索结果数量不变。"; color: Theme.surfaceTextMedium }
+        Caption { text: I18n.trFor("flowSearch", "Applies next time you open Search. The window adapts to smaller screens without limiting results."); color: Theme.surfaceTextMedium }
         RowLayout {
             Layout.fillWidth: true
             visible: !!panel.info.shortcut
-            Caption { text: "点击输入框后按新组合键，或直接填写 Ctrl+Space" }
+            Caption { text: I18n.trFor("flowSearch", "Click the field and press a shortcut, or type Ctrl+Space") }
             DTextField {
                 id: bind
                 Layout.preferredWidth: 180
@@ -212,7 +218,7 @@ PluginSettings {
                 }
             }
             DButton {
-                text: "应用"
+                text: I18n.trFor("flowSearch", "Apply")
                 enabled: !task.running && bind.text.trim().length > 0
                 onClicked: {
                     panel.run("shortcut",bind.text);
@@ -222,31 +228,31 @@ PluginSettings {
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "应用与文件模糊匹配" }
+            Caption { text: I18n.trFor("flowSearch", "Fuzzy matching for apps and files") }
             DDropdown {
                 Layout.preferredWidth: 138
                 dropdownWidth: 138
                 showLabel: true
-                options: ["关闭", "均衡", "宽松"]
+                options: [I18n.trFor("flowSearch", "Off"), I18n.trFor("flowSearch", "Balanced"), I18n.trFor("flowSearch", "Loose")]
                 optionValues: ["off", "balanced", "loose"]
                 currentValue: panel.info.launcher.fuzzy || "loose"
                 onValueChanged: value => panel.run("option", "fuzzy", value)
             }
             DButton {
                 variant: "tonal"
-                text: panel.info.launcher.commands ? "命令已开启 · 点击关闭" : "命令已关闭 · 点击开启"
+                text: panel.info.launcher.commands ? I18n.trFor("flowSearch", "Commands on · Disable") : I18n.trFor("flowSearch", "Commands off · Enable")
                 enabled: !task.running
                 onClicked: panel.run("option", "commands", panel.info.launcher.commands ? "false" : "true")
             }
         }
         Repeater {
             model: [
-                {key: "placeholder", caption: "输入提示"},
-                {key: "iconSize", caption: "搜索图标大小（0 隐藏，最大 40）"},
-                {key: "apps", caption: "应用结果上限（1–30）"},
-                {key: "files", caption: "文件结果上限（1–30）"},
-                {key: "selection", caption: "选中背景色（auto 或 #RRGGBB）"},
-                {key: "foreground", caption: "选中文字色（auto 或 #RRGGBB）"}
+                {key: "placeholder", caption: I18n.trFor("flowSearch", "Placeholder")},
+                {key: "iconSize", caption: I18n.trFor("flowSearch", "Icon size (0 to hide, up to 40)")},
+                {key: "apps", caption: I18n.trFor("flowSearch", "App result limit (1–30)")},
+                {key: "files", caption: I18n.trFor("flowSearch", "File result limit (1–30)")},
+                {key: "selection", caption: I18n.trFor("flowSearch", "Selection color (auto or #RRGGBB)")},
+                {key: "foreground", caption: I18n.trFor("flowSearch", "Selected text (auto or #RRGGBB)")}
             ]
             delegate: RowLayout {
                 id: field
@@ -259,7 +265,7 @@ PluginSettings {
                     placeholderText: String(panel.info.launcher[field.modelData.key] ?? "")
                 }
                 DButton {
-                    text: "保存"
+                    text: I18n.trFor("flowSearch", "Save")
                     enabled: valueBox.text.trim().length > 0 && !task.running
                     onClicked: {
                         panel.run("option", field.modelData.key, valueBox.text.trim());
@@ -270,35 +276,35 @@ PluginSettings {
         }
         RowLayout {
             Layout.fillWidth: true
-            Caption { text: "汇率 · 100人民币转美元。查询时下载欧洲央行参考表，金额仅在本机计算。" }
+            Caption { text: I18n.trFor("flowSearch", "Currency · Try 100 CNY to USD. Reference rates are fetched from the ECB. Amounts stay on this device.") }
             DButton {
                 variant: "tonal"
                 enabled: !task.running
-                text: panel.info.launcher.currency ? "已开启 · 点击关闭" : "已关闭 · 点击开启"
+                text: panel.info.launcher.currency ? I18n.trFor("flowSearch", "On · Disable") : I18n.trFor("flowSearch", "Off · Enable")
                 onClicked: panel.run("option", "currency", panel.info.launcher.currency ? "false" : "true")
             }
         }
-        Caption { text: "网页搜索"; font.bold: true; font.pixelSize: 18 }
-        Caption { text: "输入短名、空格和关键词，选中后才会打开浏览器。网址中的 {query} 代表关键词。" }
+        Caption { text: I18n.trFor("flowSearch", "Web search"); font.bold: true; font.pixelSize: 18 }
+        Caption { text: I18n.trFor("flowSearch", "Type a shortcut, a space and your query. Select a result to open the browser. Use {query} in the URL.") }
         Repeater {
             model: Object.keys(panel.info.engines)
             delegate: RowLayout {
                 required property string modelData
                 Layout.fillWidth: true
                 Caption { text: parent.modelData + "    " + panel.info.engines[parent.modelData]; wrapMode: Text.WrapAnywhere }
-                DButton { variant: "text"; text: "移除"; onClicked: panel.run("unengine", parent.modelData) }
+                DButton { variant: "text"; text: I18n.trFor("flowSearch", "Remove"); onClicked: panel.run("unengine", parent.modelData) }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            DTextField { id: aliasName; Layout.preferredWidth: 82; placeholderText: "短名" }
+            DTextField { id: aliasName; Layout.preferredWidth: 82; placeholderText: I18n.trFor("flowSearch", "Shortcut") }
             DTextField { id: templateUrl; Layout.fillWidth: true; placeholderText: "https://example.org/search?q={query}" }
             DButton {
-                text: "保存"
+                text: I18n.trFor("flowSearch", "Save")
                 enabled: aliasName.text.length > 0 && templateUrl.text.length > 0 && !task.running
                 onClicked: panel.run("engine", aliasName.text.trim(), templateUrl.text.trim())
             }
         }
-        Caption { text: "试试   app wjglq   ·   win   ·   f 报告   ·   d 项目   ·   doc 摘要   ·   =2^8   ·   5 km to m   ·   web Niri" }
+        Caption { text: I18n.trFor("flowSearch", "Try   app firefox   ·   win   ·   f report   ·   d projects   ·   doc summary   ·   =2^8   ·   5 km to m   ·   web Niri") }
     }
 }

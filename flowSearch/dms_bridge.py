@@ -8,6 +8,7 @@ import socket
 import struct
 import subprocess
 import time
+from nf_language import tr
 
 
 def _endpoint(service):
@@ -109,7 +110,7 @@ def clipboard(query):
         if not isinstance(entry, dict) or type(entry.get("id")) is not int:
             continue
         image = bool(entry.get("isImage"))
-        name = "图片" if image else " ".join(str(entry.get("preview") or "").split())[:140]
+        name = tr("Image") if image else " ".join(str(entry.get("preview") or "").split())[:140]
         if not name:
             continue
         # Never pass previews on a command line, to the normal providers or to usage history.
@@ -118,7 +119,7 @@ def clipboard(query):
                 "kind": "clip",
                 "id": "clip:" + str(entry["id"]),
                 "name": name,
-                "comment": "已固定" if entry.get("pinned") else "DMS 剪贴板",
+                "comment": tr("Pinned") if entry.get("pinned") else tr("DMS clipboard"),
                 "target": entry["id"],
                 "image": image,
             }
@@ -129,7 +130,7 @@ def clipboard(query):
 def copy_clip(entry_id):
     result = request("dms", "clipboard.copyEntry", {"id": entry_id}, 1.0)
     if not result or result.get("success") is not True:
-        raise ValueError("剪贴板条目已失效，请重新搜索")
+        raise ValueError(tr("Clipboard entry expired. Search again."))
 
 
 def theme():
@@ -199,7 +200,7 @@ def settings(text):
             "kind": "setting",
             "target": r["action"],
             "name": str(r.get("name") or "DMS"),
-            "comment": str(r.get("comment") or "DMS 设置"),
+            "comment": str(r.get("comment") or tr("DMS settings")),
         }
         for r in rows[:12]
         if isinstance(r, dict)

@@ -1,39 +1,20 @@
-## flowUpdate 1.1.0
+# Changelog
 
-更新设置新增版本兼容表、云端和本机补丁测试、项目更新撤销及切回官方 Niri。配套的 NiriFlow 更新工具负责校验和执行。
+English · [简体中文](CHANGELOG.zh-CN.md)
 
-## remoteDesktop 1.4.0
+## Internationalization
 
-支持 Niri 关屏防窥和本机输入保护。保留官方 Niri 的独立锁屏选项及旧 Biri 会话。更新页显示已安装的补丁版本。
+Display Output 1.1, Remote Desktop 1.5, NiriFlow Search 1.6 and NiriFlow Update 1.2 add English and Simplified Chinese interfaces. Plugin IDs, saved preferences and search aliases are preserved. The app cache now distinguishes display languages.
 
-## flowUpdate 1.0.0
+## Earlier releases
 
-增加独立的 NiriFlow 更新设置页。项目与系统包分开检查和确认。Biri 启动器支持在下次登录时选择已校验的备用程序，防窥跟随本次实际运行的程序。
-
-## remoteDesktop 1.3.0
-
-增加按客户端绘制指针、已登录会话检测、断开后自动锁屏、Ctrl+Alt+Esc 主动断开和可选的 Biri 纯黑防窥。监控重启会核对遗漏的断开，预览不改变后续选择。构建脚本同时应用 Lamco 1.4.6 的会话和鼠标补丁。安装和回退由 NiriFlow 管理。
-
-## 开发版 · flowSearch 1.5.0
-
-新增 NiriFlow 表情选择器，复用 GTK 表情数据与 DMS 动态配色。支持中文搜索、最近使用、收藏和直接输入。原输入窗口切换时保留选择，支持手动复制。
-
-## 开发版 · flowSearch 1.4.0
-
-独立搜索窗口默认宽度改为 560，默认显示 5 行。支持三档预设、自定义宽度及可见行数，小屏幕自动收窄，搜索结果上限和快捷键保持不变。
-
-## 开发版 · flowSearch 1.3.0
-
-独立窗口跟随 DMS 主题，增加七个搜索分类。接入剪贴板、设置导航、Dux Search 和可选的表情、拼音插件，补充网页与 AI 搜索入口。
-
-## 开发版 · flowSearch 1.2.0
-
-增加带日期的汇率换算、路径补全、文件模糊匹配、正文片段、限时扫描、应用缓存和快捷键设置。支持外部打开指定查询、窗口淡入、浏览器图标和多屏指针定位。
-
-## 开发版 · flowSearch 1.1.0
-
-新增独立搜索窗口、可选顶栏按钮、隐藏文件名、命令、网页、常用排序与文件快捷操作。保留 DMS 插件接口。
-
-# NiriFlow Plugins 1.0.0
-
-首个使用 NiriFlow 名称的插件集合版本。集合版本独立于各插件的版本号。保留 displayOutput、remoteDesktop 的 ID、原作者和已有设置。分离显示器布局计算与 QML 服务，补充布局回归测试。Lamco 构建工具仍由主仓库按提交和文件摘要锁定。
+- **flowUpdate 1.1.0** added compatibility checks, local and hosted patch builds, project rollback and a stock Niri option.
+- **remoteDesktop 1.4.0** added Niri display and input privacy while preserving independent locking and legacy Biri support.
+- **flowUpdate 1.0.0** separated project updates from system updates and introduced a DMS settings page.
+- **remoteDesktop 1.3.0** added per-client cursors, authenticated session detection, automatic locking, emergency disconnect and optional Biri support.
+- **flowSearch 1.5.0** added a GTK emoji picker with Chinese keywords, favorites, recent items, insertion and copy.
+- **flowSearch 1.4.0** added configurable width and row count, with adaptive sizing for small displays.
+- **flowSearch 1.3.0** added seven categories, desktop colors, Dux Search, settings, clipboard and web integrations.
+- **flowSearch 1.2.0** added exchange rates, path completion, fuzzy matching, document snippets and shortcut editing.
+- **flowSearch 1.1.0** introduced the standalone launcher, hidden file names, commands, web search and file actions.
+- **NiriFlow Plugins 1.0.0** introduced the shared repository with stable plugin IDs, upstream attribution and display layout tests. The main project pins Lamco build helpers by commit and hash.

@@ -10,7 +10,7 @@ PluginSettings {
 
     StyledText {
         width: parent.width
-        text: "显示器切换设置"
+        text: I18n.trFor("displayOutput", "Display Output settings")
         font.pixelSize: Theme.fontSizeLarge
         font.weight: Font.Bold
         color: Theme.surfaceText
@@ -18,7 +18,7 @@ PluginSettings {
 
     StyledText {
         width: parent.width
-        text: "在 Niri 和 Hyprland 中切换屏幕、排列位置，调整分辨率、刷新率、缩放、旋转、镜像和亮度。更改排列、分辨率、刷新率或旋转方向后，需要确认是否保留。其他更改会立即保存。DMS 会在下次连接同一组显示器时应用对应配置。如需在更换接口后仍按显示器识别，请在 DMS 设置 → 显示器中将名称格式设为「型号」。"
+        text: I18n.trFor("displayOutput", "Arrange displays, adjust resolution, refresh rate, scale, orientation and brightness, or mirror an output on Niri and Hyprland. Confirm changes to layout, resolution, refresh rate and rotation. Other changes are saved immediately. DMS remembers each display setup. To recognize a display across different ports, choose Model in DMS Settings → Displays.")
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         wrapMode: Text.WordWrap
@@ -26,22 +26,22 @@ PluginSettings {
 
     ToggleSetting {
         settingKey: "autoFallback"
-        label: "自动恢复显示"
-        description: "当所有屏幕都关闭时，自动开启一块已连接的屏幕，优先启用笔记本内屏。"
+        label: I18n.trFor("displayOutput", "Restore a display automatically")
+        description: I18n.trFor("displayOutput", "If all displays are off, turn one back on. Prefer the built-in display.")
         defaultValue: Config.fallback.enabledByDefault
     }
 
     ToggleSetting {
         settingKey: "restoreWorkspaces"
-        label: "工作区跟随显示器"
-        description: "关闭屏幕或开始镜像时，将该屏幕的工作区和窗口移到其他已开启的屏幕。恢复原布局后，工作区和窗口会自动移回。"
+        label: I18n.trFor("displayOutput", "Move workspaces with displays")
+        description: I18n.trFor("displayOutput", "Move workspaces and windows to an active display when turning a display off or mirroring it. Return them when restoring the layout.")
         defaultValue: true
     }
 
     ToggleSetting {
         settingKey: "showDdc"
-        label: "亮度和 DDC/CI 控制"
-        description: "可调节内屏背光亮度。安装 ddcutil 后，还可通过 DDC/CI 调节外接显示器的亮度和对比度。"
+        label: I18n.trFor("displayOutput", "Brightness and DDC/CI")
+        description: I18n.trFor("displayOutput", "Adjust the built-in backlight. Install ddcutil to control brightness and contrast on supported external displays.")
         defaultValue: true
     }
 }

@@ -5,8 +5,9 @@ import time
 from gi.repository import Gtk, Gdk, GLib, Pango
 
 import emojis
+from nf_language import tr
 
-CATEGORIES = ("笑脸", "人物", "动物", "美食", "旅行", "活动", "物品", "符号", "旗帜")
+CATEGORIES = (tr("Smileys"), tr("People"), tr("Animals"), tr("Food"), tr("Travel"), tr("Activities"), tr("Objects"), tr("Symbols"), tr("Flags"))
 
 
 def stylesheet(c):
@@ -48,7 +49,7 @@ class Picker:
         self.app = app
         self.items = emojis.catalogue()
         self.state = emojis.History(self.items)
-        self.active = "推荐"
+        self.active = tr("Suggested")
         self.index = 0
         self.busy = self.composing = False
         self.results = []
@@ -57,21 +58,21 @@ class Picker:
         box.set_name("emoji-panel")
         header = Gtk.Box(spacing=6)
         header.append(icon("search", app.theme["accent"], 20))
-        self.entry = Gtk.Entry(placeholder_text="搜索表情，试试「笑哭」或「点赞」",
+        self.entry = Gtk.Entry(placeholder_text=tr("Search emoji, e.g. laugh or thumbs up"),
                                hexpand=True, width_chars=5, max_length=60, has_frame=False)
         self.entry.connect("changed", lambda *_: self.refresh())
         self.entry.connect("activate", lambda *_: self.choose())
         self.entry.get_delegate().connect("preedit-changed", self.preedit)
         header.append(self.entry)
-        header.append(button("Esc", app.quit, "关闭"))
+        header.append(button("Esc", app.quit, tr("Close")))
         box.append(header)
         box.append(Gtk.Separator())
         bar = Gtk.Box(spacing=3)
         self.tabs = {}
-        for name in ("推荐", "最近", "收藏"):
+        for name in (tr("Suggested"), tr("Recent"), tr("Favorites")):
             self.tabs[name] = button(name, lambda k=name: self.switch(k))
             bar.append(self.tabs[name])
-        self.categories = Gtk.MenuButton(label="分类", focusable=False)
+        self.categories = Gtk.MenuButton(label=tr("Category"), focusable=False)
         popup = Gtk.Popover()
         choices = Gtk.Grid(column_spacing=3, row_spacing=3)
         for i, name in enumerate(CATEGORIES):
@@ -80,8 +81,8 @@ class Picker:
         self.categories.set_popover(popup)
         bar.append(self.categories)
         bar.append(Gtk.Box(hexpand=True))
-        self.prev = button("‹", lambda: self.page(-1), "上一页  Page Up")
-        self.next = button("›", lambda: self.page(1), "下一页  Page Down")
+        self.prev = button("‹", lambda: self.page(-1), tr("Previous page  Page Up"))
+        self.next = button("›", lambda: self.page(1), tr("Next page  Page Down"))
         self.count = Gtk.Label()
         self.count.add_css_class("caption")
         for child in (self.prev, self.count, self.next):
@@ -107,10 +108,10 @@ class Picker:
                               max_width_chars=1)
         self.name.add_css_class("preview")
         footer.append(self.name)
-        self.clear = button("清空最近", self.clear_recent)
-        self.star = button("☆ 收藏", self.star_current, "收藏或取消  Ctrl+D / 右键")
-        self.copy = button("复制", lambda: self.choose(copy=True), "只复制  Ctrl+C")
-        self.insert = button("输入 ↵", self.choose, "输入到原窗口")
+        self.clear = button(tr("Clear recent"), self.clear_recent)
+        self.star = button(tr("☆ Favorite"), self.star_current, tr("Toggle favorite  Ctrl+D / Right-click"))
+        self.copy = button(tr("Copy"), lambda: self.choose(copy=True), tr("Copy only  Ctrl+C"))
+        self.insert = button(tr("Insert ↵"), self.choose, tr("Insert into the original window"))
         self.insert.add_css_class("insert")
         for child in (self.clear, self.star, self.copy, self.insert):
             footer.append(child)
@@ -188,24 +189,24 @@ class Picker:
         self.index = 0
         if query:
             self.results = emojis.matches(self.items, query)
-            hint = "没有匹配的表情，试试其他关键词"
-        elif self.active == "最近":
+            hint = tr("No matches. Try another keyword.")
+        elif self.active == tr("Recent"):
             self.results = list(self.state.recent)
-            hint = "用过的表情会出现在这里"
-        elif self.active == "收藏":
+            hint = tr("Emoji you use will appear here")
+        elif self.active == tr("Favorites"):
             self.results = list(self.state.favorites)
-            hint = "右键点击表情或按 Ctrl+D 收藏"
-        elif self.active == "推荐":
+            hint = tr("Right-click or press Ctrl+D to add a favorite")
+        elif self.active == tr("Suggested"):
             self.results = [c for c in emojis.ALIASES if c in self.items]
-            hint = "暂无推荐"
+            hint = tr("No suggestions yet")
         else:
             group = CATEGORIES.index(self.active)
             self.results = [c for c, it in self.items.items() if it.group - (it.group >= 2) == group]
-            hint = "此分类暂时没有表情"
+            hint = tr("No emoji in this category")
         for key, btn in self.tabs.items():
             (btn.add_css_class if not query and key == self.active else btn.remove_css_class)("active")
-        self.categories.set_label(self.active if not query and self.active in CATEGORIES else "分类")
-        self.clear.set_visible(bool(self.results) and self.active == "最近" and not query)
+        self.categories.set_label(self.active if not query and self.active in CATEGORIES else tr("Category"))
+        self.clear.set_visible(bool(self.results) and self.active == tr("Recent") and not query)
         self.blank.set_label(hint)
         self.blank.set_visible(not self.results)
         self.paint()
@@ -237,7 +238,7 @@ class Picker:
         if self.results:
             char = self.results[index]
             self.name.set_label(self.items[char].name)
-            self.star.set_label("★ 已收藏" if char in self.state.favorites else "☆ 收藏")
+            self.star.set_label(tr("★ Favorite") if char in self.state.favorites else tr("☆ Favorite"))
         else:
             self.name.set_label("")
 
@@ -266,7 +267,7 @@ class Picker:
         try:
             self.state.update(action, char)
         except OSError:
-            self.warn("无法保存表情记录，请检查用户目录权限。")
+            self.warn(tr("Cannot save emoji history. Check home folder permissions."))
 
     def clear_recent(self):
         self.save("clear")
@@ -279,7 +280,7 @@ class Picker:
             self.hover(i)
         char = self.results[self.index]
         self.save("star", char)
-        if self.active == "收藏" and not self.entry.get_text().strip():
+        if self.active == tr("Favorites") and not self.entry.get_text().strip():
             self.refresh()
         else:
             self.paint()
@@ -296,13 +297,13 @@ class Picker:
             try:
                 subprocess.run(["wl-copy", "--", char], timeout=2, check=True)
             except (OSError, subprocess.SubprocessError):
-                self.warn("复制失败，请检查 wl-clipboard。")
+                self.warn(tr("Copy failed. Check wl-clipboard."))
                 return
             self.save("use", char)
             self.app.quit()
             return
         if not self.app.original:
-            self.warn("未找到原输入窗口，请选择复制。")
+            self.warn(tr("Original input window not found. Use Copy."))
             return
         self.busy = True
         # Unmap the exclusive Wayland layer before checking restored focus.
@@ -316,7 +317,7 @@ class Picker:
             self.app.quit()
         else:
             self.busy = False
-            self.warn("焦点已变化或无法直接输入，请选择复制。")
+            self.warn(tr("Focus changed or insertion failed. Use Copy."))
             self.app.window.present()
             self.entry.grab_focus()
         return False

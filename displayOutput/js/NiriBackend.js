@@ -20,7 +20,7 @@ function listCommand() {
 
 var transforms = ["Normal", "90", "180", "270", "Flipped", "Flipped90", "Flipped180", "Flipped270"];
 
-function parse(text) {
+function parse(text, builtIn) {
     var data = JSON.parse(text);
     var list = [];
     for (var name in data) {
@@ -33,7 +33,7 @@ function parse(text) {
         var internal = Config.isInternal(name);
         list.push({
             name: name,
-            label: Modes.label(o.make, o.model, name, internal, Config.text.builtIn),
+            label: Modes.label(o.make, o.model, name, internal, builtIn || "Built-in display"),
             make: o.make || "",
             model: o.model || "",
             serial: o.serial || "",

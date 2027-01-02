@@ -1,17 +1,31 @@
 {
     "id": "flowSearch",
-    "name": "NiriFlow 搜索",
-    "description": "独立搜索和 DMS 启动器插件，支持拼音、文件、正文、窗口、设置、剪贴板、中文表情选择与收藏、计算与网页搜索。",
-    "version": "1.5.0",
+    "name": "NiriFlow Search",
+    "description": "Search apps, files, documents, windows, settings, clipboard history, emoji and the web.",
+    "version": "1.6.0",
     "author": "NiriFlow contributors",
     "icon": "manage_search",
     "type": "launcher",
-    "components": {"launcher": "./Launcher.qml", "widget": "./Widget.qml", "daemon": "./Bridge.qml"},
-    "capabilities": ["launcher", "dankbar-widget", "daemon", "clipboard", "command-execution"],
+    "components": {
+        "launcher": "./Launcher.qml",
+        "widget": "./Widget.qml",
+        "daemon": "./Bridge.qml"
+    },
+    "capabilities": [
+        "launcher",
+        "dankbar-widget",
+        "daemon",
+        "clipboard",
+        "command-execution"
+    ],
     "component": "./Launcher.qml",
     "settings": "./Settings.qml",
     "trigger": "nf",
     "viewMode": "list",
     "requires_dms": ">=2.2.0",
-    "permissions": ["process", "settings_read", "settings_write"]
+    "permissions": [
+        "process",
+        "settings_read",
+        "settings_write"
+    ]
 }

@@ -7,6 +7,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from privacy import tr
+
 UNIT = "app-io.lamco.rdp-server.service"
 SOCKET = UNIT.removesuffix(".service") + ".socket"
 MANAGER = ("io.lamco.RdpServer", "/io/lamco/RdpServer", "io.lamco.RdpServer.Manager")
@@ -16,13 +19,13 @@ def run(*cmd, timeout=4):
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                             env={**os.environ, "LC_ALL": "C"})
     if result.returncode:
-        raise RuntimeError(result.stderr.strip()[:220] or "命令执行失败")
+        raise RuntimeError(result.stderr.strip()[:220] or tr("Command failed", "命令执行失败"))
     return result.stdout.strip()
 
 
 def addresses(host, port):
     if host not in ("*", "::", "0.0.0.0"):
-        label = "仅本机" if ipaddress.ip_address(host).is_loopback else "指定地址"
+        label = tr("Local only", "仅本机") if ipaddress.ip_address(host).is_loopback else tr("Specific address", "指定地址")
         return [{"label": label, "value": f"[{host}]:{port}" if ":" in host else f"{host}:{port}"}]
     entries = []
     for dev in json.loads(run("ip", "-j", "-4", "address", "show", "up")):
@@ -41,7 +44,7 @@ def connections():
     result = json.loads(run("busctl", "--user", "--auto-start=no", "--json=short",
                             "call", *MANAGER, "GetConnections"))
     if result.get("type") != "a(ssst)":
-        raise ValueError("Lamco 连接列表格式异常")
+        raise ValueError(tr("Unexpected Lamco connection list", "Lamco 连接列表格式异常"))
     return [row[0] for row in result["data"][0]]
 
 
@@ -49,11 +52,11 @@ def request_disconnect(expected):
     # A stale button must never disconnect a replacement client. Lamco 1.4.6
     # accepts only one active session. Don't guess if the list is ambiguous.
     if not expected or connections() != [expected]:
-        return "远程连接已变化，未断开任何新连接"
+        return tr("Session changed. No new client was disconnected.", "远程连接已变化，未断开任何新连接")
     reply = run("busctl", "--user", "--auto-start=no", "call", *MANAGER,
                 "DisconnectClient", "ss", expected, "Disconnected by desktop user")
     if reply != "b true":
-        return "Lamco 未接受断开请求"
+        return tr("Lamco rejected the disconnect request", "Lamco 未接受断开请求")
     return None
 
 
@@ -74,12 +77,12 @@ def disconnect(expected):
         if remaining is not None and expected not in remaining:
             after = status()
             if remaining or after["clients"] > 0:
-                after["warning"] = "原连接已断开，检测到新连接"
+                after["warning"] = tr("Original session ended. A new client connected.", "原连接已断开，检测到新连接")
             elif not after["running"]:
-                after["warning"] = "原连接已结束，远程桌面服务已停止"
+                after["warning"] = tr("Session ended and the server stopped", "原连接已结束，远程桌面服务已停止")
             return after
         if time.monotonic() >= deadline:
-            return dict(status(), warning="断开请求已提交，仍未确认结果，请检查连接状态")
+            return dict(status(), warning=tr("Disconnect requested. Check connection status to confirm.", "断开请求已提交，仍未确认结果，请检查连接状态"))
         delay = min(1.0, delay * 2)
 
 
@@ -117,9 +120,9 @@ def status():
             elif not ids:
                 result["clients"] = 0
             else:
-                result["warning"] = "存在多个连接，无法确定当前会话"
+                result["warning"] = tr("Multiple clients detected. Cannot identify the current session.", "存在多个连接，无法确定当前会话")
         except (OSError, RuntimeError, ValueError, TypeError, IndexError, KeyError, subprocess.TimeoutExpired):
-            result["warning"] = "无法读取 Lamco 连接标识"
+            result["warning"] = tr("Cannot read the Lamco connection ID", "无法读取 Lamco 连接标识")
     pid = int(service.get("MainPID", 0))
     try:
         rows = run("ss", "-Hlnpt").splitlines()
@@ -129,7 +132,7 @@ def status():
             result.update(listening=True, listen=local)
             result["endpoints"] = addresses(host.strip("[]"), port)
     except (OSError, RuntimeError, ValueError, IndexError, subprocess.TimeoutExpired):
-        result["warning"] = "无法读取监听地址，请检查 iproute2"
+        result["warning"] = tr("Cannot read the listening address. Check iproute2.", "无法读取监听地址，请检查 iproute2")
     return result
 
 
@@ -140,12 +143,12 @@ def dispatch(action, expected=None):
     if action == "status":
         return before
     if action not in ("start", "stop", "confirm-stop", "enable", "disable"):
-        raise ValueError("不支持的操作")
+        raise ValueError(tr("Unsupported action", "不支持的操作"))
     if not before["available"] or before["pending"]:
-        raise ValueError("请检查 Lamco 服务是否已安装或正在切换")
+        raise ValueError(tr("Check whether Lamco is installed and ready", "请检查 Lamco 服务是否已安装或正在切换"))
     if action in ("stop", "confirm-stop"):
         if before["socket"]:
-            raise ValueError("按需启动套接字仍在监听，请先检查 Lamco socket")
+            raise ValueError(tr("Socket activation is still listening. Check the Lamco socket.", "按需启动套接字仍在监听，请先检查 Lamco socket"))
         if before["clients"] != 0 and before["running"] and action == "stop":
             return dict(before, confirm=True)
         action = "stop"
@@ -153,7 +156,7 @@ def dispatch(action, expected=None):
     after = status()
     field = "running" if action in ("start", "stop") else "autostart"
     if after[field] != (action in ("start", "enable")):
-        after["error"] = "状态未按预期改变，请检查 Lamco 用户服务"
+        after["error"] = tr("Service state did not change. Check the Lamco user service.", "状态未按预期改变，请检查 Lamco 用户服务")
     return after
 
 

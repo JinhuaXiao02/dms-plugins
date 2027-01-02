@@ -106,85 +106,87 @@ var compositorNames = {
 };
 
 // All user-facing text.
-var text = {
-    title: "显示器切换",
-    unsupported: "不支持当前合成器",
-    connected: function (n) {
-        return n === 1 ? "1 台显示器已连接" : n + " 台显示器已连接";
-    },
-    noDisplays: "未检测到显示器",
-    off: "已关闭",
-    builtIn: "内置屏幕",
-    rows: {
-        mode: "显示模式",
-        scale: "缩放",
-        rotation: "旋转",
-        mirror: "镜像",
-        brightness: "亮度",
-        contrast: "对比度"
-    },
-    rotations: ["正常", "90°", "180°", "270°", "水平翻转", "翻转并旋转 90°", "翻转并旋转 180°", "翻转并旋转 270°"],
-    presets: {
-        internal: { label: "仅内屏", icon: "laptop" },
-        extend: { label: "扩展", icon: "splitscreen_right" },
-        mirror: { label: "镜像", icon: "screen_share" },
-        external: { label: "仅外屏", icon: "monitor" }
-    },
-    arrangement: "屏幕排列",
-    arrangementHint: "拖动调整位置",
-    identify: "识别",
-    confirm: {
-        title: "保留新的显示设置吗？",
-        body: function (s) {
-            return s + " 秒后自动还原";
+function labels(i18n) {
+    return {
+        title: i18n.trFor("displayOutput", "Display Output"),
+        unsupported: i18n.trFor("displayOutput", "Unsupported compositor"),
+        connected: function (n) {
+            return n === 1 ? i18n.trFor("displayOutput", "1 display connected") : n + i18n.trFor("displayOutput", " displays connected");
         },
-        keep: "保留",
-        revert: "还原"
-    },
-    mirrorNone: "关闭",
-    mirroring: function (src) {
-        return "正在镜像 " + src;
-    },
-    refresh: "刷新",
-    close: "关闭",
-    settings: "设置",
-    cannotDisableLast: "至少需要保留一块开启的屏幕",
-    // Notification titles; bodies are built from the monitor involved.
-    notice: {
-        connected: "已连接显示器",
-        disconnected: "显示器已断开",
-        blocked: "未应用更改",
-        rejected: "合成器拒绝了这项更改",
-        fallback: "当前没有开启的屏幕",
-        fallbackBody: function (label) {
-            return label + " 已自动重新开启";
+        noDisplays: i18n.trFor("displayOutput", "No displays found"),
+        off: i18n.trFor("displayOutput", "Off"),
+        builtIn: i18n.trFor("displayOutput", "Built-in display"),
+        rows: {
+            mode: i18n.trFor("displayOutput", "Resolution"),
+            scale: i18n.trFor("displayOutput", "Scale"),
+            rotation: i18n.trFor("displayOutput", "Rotation"),
+            mirror: i18n.trFor("displayOutput", "Mirror"),
+            brightness: i18n.trFor("displayOutput", "Brightness"),
+            contrast: i18n.trFor("displayOutput", "Contrast")
         },
-        wlMirrorMissing: "未安装 wl-mirror",
-        wlMirrorMissingBody: "在 Niri 中使用镜像模式需要安装 wl-mirror",
-        presetApplied: function (label) {
-            return label;
+        rotations: [i18n.trFor("displayOutput", "Normal"), "90°", "180°", "270°", i18n.trFor("displayOutput", "Flipped"), i18n.trFor("displayOutput", "Flipped 90°"), i18n.trFor("displayOutput", "Flipped 180°"), i18n.trFor("displayOutput", "Flipped 270°")],
+        presets: {
+            internal: { label: i18n.trFor("displayOutput", "Built-in"), icon: "laptop" },
+            extend: { label: i18n.trFor("displayOutput", "Extend"), icon: "splitscreen_right" },
+            mirror: { label: i18n.trFor("displayOutput", "Mirror"), icon: "screen_share" },
+            external: { label: i18n.trFor("displayOutput", "External"), icon: "monitor" }
         },
-        reverted: "已还原显示设置",
-        kept: "已保留显示设置",
-        workspacesRestored: "已恢复工作区",
-        workspacesRestoredBody: function (n) {
-            return n === 1 ? "1 个工作区已移回原屏幕" : n + " 个工作区已移回原屏幕";
+        arrangement: i18n.trFor("displayOutput", "Arrangement"),
+        arrangementHint: i18n.trFor("displayOutput", "Drag to arrange"),
+        identify: i18n.trFor("displayOutput", "Identify"),
+        confirm: {
+            title: i18n.trFor("displayOutput", "Keep these display settings?"),
+            body: function (s) {
+                return s + i18n.trFor("displayOutput", " s until revert");
+            },
+            keep: i18n.trFor("displayOutput", "Keep"),
+            revert: i18n.trFor("displayOutput", "Revert")
         },
-        workspacesMoved: "已移动工作区",
-        workspacesMovedBody: function (n, to) {
-            return (n === 1 ? "1 个工作区" : n + " 个工作区") + "已移至 " + to;
+        mirrorNone: i18n.trFor("displayOutput", "Disabled"),
+        mirroring: function (src) {
+            return i18n.trFor("displayOutput", "Mirroring ") + src;
         },
-        noSignal: function (names) {
-            return names + " 无信号";
-        },
-        noSignalBody: "请关闭显示器后重新开启",
-        mirrorStopped: "镜像已停止",
-        saved: "已保存显示设置",
-        savedBody: "下次连接这组显示器时会自动应用",
-        saveFailed: "无法保存显示设置",
-        readOnly: "当前使用 Hyprland 配置文件模式，DMS 显示设置只读",
-        mirrorStoppedBody: function (target) {
-            return "屏幕 " + target + " 上的 wl-mirror 已退出";
+        refresh: i18n.trFor("displayOutput", "Refresh"),
+        close: i18n.trFor("displayOutput", "Disabled"),
+        settings: i18n.trFor("displayOutput", "Settings"),
+        cannotDisableLast: i18n.trFor("displayOutput", "Keep at least one display on"),
+        // Notification titles; bodies are built from the monitor involved.
+        notice: {
+            connected: i18n.trFor("displayOutput", "Display connected"),
+            disconnected: i18n.trFor("displayOutput", "Display disconnected"),
+            blocked: i18n.trFor("displayOutput", "Changes not applied"),
+            rejected: i18n.trFor("displayOutput", "Compositor rejected the change"),
+            fallback: i18n.trFor("displayOutput", "All displays are off"),
+            fallbackBody: function (label) {
+                return label + i18n.trFor("displayOutput", " was turned back on");
+            },
+            wlMirrorMissing: i18n.trFor("displayOutput", "wl-mirror is missing"),
+            wlMirrorMissingBody: i18n.trFor("displayOutput", "Install wl-mirror to mirror displays on Niri"),
+            presetApplied: function (label) {
+                return label;
+            },
+            reverted: i18n.trFor("displayOutput", "Display settings restored"),
+            kept: i18n.trFor("displayOutput", "Display settings saved"),
+            workspacesRestored: i18n.trFor("displayOutput", "Workspaces restored"),
+            workspacesRestoredBody: function (n) {
+                return n === 1 ? i18n.trFor("displayOutput", "1 workspace returned to its original display") : n + i18n.trFor("displayOutput", " workspaces returned to their original displays");
+            },
+            workspacesMoved: i18n.trFor("displayOutput", "Workspaces moved"),
+            workspacesMovedBody: function (n, to) {
+                return (n === 1 ? i18n.trFor("displayOutput", "1 workspace") : n + i18n.trFor("displayOutput", " workspaces")) + i18n.trFor("displayOutput", " moved to ") + to;
+            },
+            noSignal: function (names) {
+                return names + i18n.trFor("displayOutput", " has no signal");
+            },
+            noSignalBody: i18n.trFor("displayOutput", "Turn the display off and on again"),
+            mirrorStopped: i18n.trFor("displayOutput", "Mirroring stopped"),
+            saved: i18n.trFor("displayOutput", "Display profile saved"),
+            savedBody: i18n.trFor("displayOutput", "This profile will apply when these displays reconnect"),
+            saveFailed: i18n.trFor("displayOutput", "Could not save display settings"),
+            readOnly: i18n.trFor("displayOutput", "DMS display settings are read-only with Hyprland configuration files"),
+            mirrorStoppedBody: function (target) {
+                return i18n.trFor("displayOutput", "Display ") + target + i18n.trFor("displayOutput", " stopped mirroring");
+            }
         }
-    }
-};
+    };
+}

@@ -17,7 +17,7 @@ SettingRow {
     readonly property var resolutions: Modes.resolutions(mon)
     readonly property var rates: Modes.rates(mon, mon.width, mon.height)
 
-    label: Config.text.rows.mode
+    label: Config.labels(I18n).rows.mode
 
     Row {
         width: parent.width

@@ -51,7 +51,7 @@ Rectangle {
 
         StyledText {
             anchors.verticalCenter: parent.verticalCenter
-            text: Config.text.arrangement
+            text: Config.labels(I18n).arrangement
             font.pixelSize: Theme.fontSizeSmall
             font.weight: Font.Medium
             color: Theme.surfaceText
@@ -63,7 +63,7 @@ Rectangle {
 
             Pill {
                 icon: "visibility"
-                label: Config.text.identify
+                label: Config.labels(I18n).identify
                 onClicked: root.service.identify()
             }
         }
@@ -124,7 +124,7 @@ Rectangle {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: Theme.spacingXS
-            text: Config.text.arrangementHint
+            text: Config.labels(I18n).arrangementHint
             font.pixelSize: Theme.fontSizeSmall - 2
             color: Theme.surfaceVariantText
             opacity: 0.8

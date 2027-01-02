@@ -1,5 +1,6 @@
 """Local GTK emoji catalogue, search and per-user selections. No clipboard reads."""
 from dataclasses import dataclass
+from nf_language import LANG
 import json
 import os
 from pathlib import Path
@@ -45,7 +46,7 @@ def record(row):
     if not char or any(ord(c) < 32 or ord(c) == 127 for c in char):
         return None
     words = [name, en, *ALIASES.get(char, "").split(), *local, *keywords]
-    return Item(char, name, tuple(dict.fromkeys(w.casefold() for w in words if w)), group)
+    return Item(char, name if LANG == "zh" else en, tuple(dict.fromkeys(w.casefold() for w in words if w)), group)
 
 
 def catalogue():
@@ -65,7 +66,7 @@ def catalogue():
                     return {it.char: it for it in items if it}
         except (GLib.Error, ValueError, TypeError, OverflowError):
             continue
-    return {c: Item(c, names.split()[0], tuple(names.casefold().split()), 0)
+    return {c: Item(c, names.split()[0] if LANG == "zh" else c, tuple(names.casefold().split()), 0)
             for c, names in ALIASES.items()}
 
 

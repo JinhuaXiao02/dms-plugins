@@ -20,7 +20,7 @@ A Dux Shell / DankMaterialShell (DMS) bar widget for managing displays on **niri
 
 ## Installation
 
-This is the Chinese-language variant maintained for [NiriFlow](https://github.com/JinhuaXiao02/niriflow), based on [xyzsteven/dms-displayoutput](https://github.com/xyzsteven/dms-displayoutput/tree/a25e911aabf9c036abe540d007cf9f88164f4046). See the [installation instructions](../README.md) for this variant. Installing the registry version under the same ID can replace local changes.
+This is the bilingual variant maintained for [NiriFlow](https://github.com/JinhuaXiao02/niriflow), based on [xyzsteven/dms-displayoutput](https://github.com/xyzsteven/dms-displayoutput/tree/a25e911aabf9c036abe540d007cf9f88164f4046). See the [installation instructions](../README.md) for this variant. Installing the registry version under the same ID can replace local changes.
 
 ### Load it
 

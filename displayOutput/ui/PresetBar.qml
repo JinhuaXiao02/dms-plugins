@@ -28,7 +28,7 @@ Rectangle {
             delegate: Rectangle {
                 id: seg
                 required property string modelData
-                readonly property var info: Config.text.presets[modelData]
+                readonly property var info: Config.labels(I18n).presets[modelData]
                 readonly property bool active: root.current === modelData
                 readonly property bool usable: root.available[modelData] !== false
 

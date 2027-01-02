@@ -30,7 +30,7 @@ function descKey(m) {
     return ("desc:" + [m.make, m.model, m.serial].filter(function (p) { return p; }).join(" ")).replace(/,/g, "");
 }
 
-function parse(text) {
+function parse(text, builtIn) {
     var data = JSON.parse(text);
     descOf = {};
     data.forEach(function (m) { descOf[m.name] = descKey(m); });
@@ -47,7 +47,7 @@ function parse(text) {
         var internal = Config.isInternal(m.name);
         return {
             name: m.name,
-            label: Modes.label(m.make, m.model, m.name, internal, Config.text.builtIn),
+            label: Modes.label(m.make, m.model, m.name, internal, builtIn || "Built-in display"),
             make: m.make || "",
             model: m.model || "",
             serial: m.serial || "",

@@ -27,7 +27,7 @@ Item {
 
         StyledText {
             anchors.verticalCenter: parent.verticalCenter
-            text: Config.text.title
+            text: Config.labels(I18n).title
             font.pixelSize: Theme.fontSizeLarge + 2
             font.weight: Font.Medium
             color: Theme.surfaceText
@@ -45,13 +45,13 @@ Item {
             spacing: 0
 
             StyledText {
-                text: root.compositor || Config.text.unsupported
+                text: root.compositor || Config.labels(I18n).unsupported
                 font.pixelSize: Theme.fontSizeSmall
                 font.weight: Font.Medium
                 color: Theme.surfaceText
             }
             StyledText {
-                text: Config.text.connected(root.count)
+                text: Config.labels(I18n).connected(root.count)
                 font.pixelSize: Theme.fontSizeSmall - 1
                 color: Theme.surfaceVariantText
             }
@@ -67,21 +67,21 @@ Item {
             iconName: "refresh"
             iconSize: 18
             iconColor: root.busy ? Theme.primary : Theme.surfaceVariantText
-            tooltipText: Config.text.refresh
+            tooltipText: Config.labels(I18n).refresh
             onClicked: root.refreshRequested()
         }
         DActionButton {
             iconName: "settings"
             iconSize: 18
             iconColor: Theme.surfaceVariantText
-            tooltipText: Config.text.settings
+            tooltipText: Config.labels(I18n).settings
             onClicked: root.settingsRequested()
         }
         DActionButton {
             iconName: "close"
             iconSize: 18
             iconColor: Theme.surfaceVariantText
-            tooltipText: Config.text.close
+            tooltipText: Config.labels(I18n).close
             onClicked: root.closeRequested()
         }
     }

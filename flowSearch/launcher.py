@@ -22,6 +22,7 @@ if __name__ == "__main__":
     os.environ["GDK_BACKEND"] = "wayland"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nf_language import tr
 import appearance as look
 import dms_bridge
 import documents as docs
@@ -72,7 +73,7 @@ def file_action(row, action):
     uri = row["target"]
     path = Path(row["path"])
     if not path.exists() or path.resolve() != path or path.as_uri() != uri:
-        raise ValueError("文件已移动，请刷新索引")
+        raise ValueError(tr("File moved. Refresh the index."))
     if action == "copy":
         subprocess.run(
             ["wl-copy", "--type", "text/uri-list"], input=(uri + "\r\n").encode(), check=True, timeout=3
@@ -97,7 +98,7 @@ def file_action(row, action):
             if action == "parent":
                 spawn(["gio", "open", path.parent.as_uri()])
             else:
-                raise ValueError("当前文件管理器不支持显示属性")
+                raise ValueError(tr("The current file manager cannot show properties"))
     else:
         spawn(["gio", "open", uri])
 
@@ -109,7 +110,7 @@ def activate(row, action):
     elif kind == "app":
         info = desktop(row)
         if not info or not info.launch([], None):
-            raise ValueError("应用启动失败")
+            raise ValueError(tr("Could not launch app"))
     elif kind == "clip":
         dms_bridge.copy_clip(target)
     elif kind == "clipboard":
@@ -130,7 +131,7 @@ def activate(row, action):
     elif kind == "command":
         args = palette.command_args(target)
         if not args or not docs.config()["launcher"]["commands"]:
-            raise ValueError("无法运行该命令")
+            raise ValueError(tr("Could not run command"))
         spawn(
             palette.terminal_args(args) if action == "terminal" else args,
             stdin=subprocess.DEVNULL,
@@ -138,7 +139,7 @@ def activate(row, action):
             stderr=subprocess.DEVNULL,
         )
     else:
-        raise ValueError("无法执行该操作")
+        raise ValueError(tr("Action unavailable"))
     try:
         palette.record(row)
     except OSError:
@@ -217,7 +218,7 @@ class Launcher(Gtk.Application):
         display = Gdk.Display.get_default()
         os.environ.pop("GDK_BACKEND", None)
         if not Layer.is_supported():
-            print("NiriFlow 搜索需要 Wayland 浮层支持", file=sys.stderr)
+            print(tr("NiriFlow Search requires Wayland layer shell support"), file=sys.stderr)
             self.quit()
             return
         provider = Gtk.CssProvider()
@@ -249,7 +250,7 @@ class Launcher(Gtk.Application):
             display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
         win = self.window = Gtk.ApplicationWindow(
-            application=self, decorated=False, title="NiriFlow 搜索"
+            application=self, decorated=False, title=tr("NiriFlow Search")
         )
         Layer.init_for_window(win)
         Layer.set_namespace(win, "niriflow-search")
@@ -295,14 +296,14 @@ class Launcher(Gtk.Application):
         self.entry.connect("activate", lambda *_: self.choose())
         bar.append(self.entry)
         controls = Gtk.Box(spacing=3, valign=Gtk.Align.CENTER)
-        self.clear_button = self.tool(controls, "close", "清空", lambda: self.entry.set_text(""))
+        self.clear_button = self.tool(controls, "close", tr("Clear"), lambda: self.entry.set_text(""))
         self.clear_button.set_visible(False)
         self.clip_button = self.tool(
-            controls, "clip", "剪贴板  Ctrl+Shift+V", lambda: self.filter("clip")
+            controls, "clip", tr("Clipboard  Ctrl+Shift+V"), lambda: self.filter("clip")
         )
-        self.emoji_button = self.tool(controls, "emoji", "表情  Ctrl+.", self.emoji)
+        self.emoji_button = self.tool(controls, "emoji", tr("Emoji  Ctrl+."), self.emoji)
         controls.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
-        self.tool(controls, "gear", "搜索设置  Ctrl+,", self.settings)
+        self.tool(controls, "gear", tr("Search settings  Ctrl+,"), self.settings)
         bar.append(controls)
         panel.append(bar)
         self.scopes = Gtk.Box(spacing=3, homogeneous=True)
@@ -451,13 +452,13 @@ class Launcher(Gtk.Application):
             self.clip_button.remove_css_class("active")
         self.entry.set_placeholder_text(
             {
-                "settings": "搜索 DMS 设置",
-                "clip": "搜索剪贴板历史",
-                "app": "搜索应用或输入拼音",
-                "files": "搜索文件与文件夹",
-                "w": "搜索已打开的窗口",
-                "web": "输入网页搜索内容",
-                "doc": "在文档正文中查找",
+                "settings": tr("Search DMS settings"),
+                "clip": tr("Search clipboard history"),
+                "app": tr("Search apps by name or pinyin"),
+                "files": tr("Search files and folders"),
+                "w": tr("Search open windows"),
+                "web": tr("Enter a web search"),
+                "doc": tr("Search document contents"),
             }.get(self.scope, self.prefs["placeholder"])
         )
 
@@ -523,7 +524,7 @@ class Launcher(Gtk.Application):
             if gen != self.generation:
                 continue
             if scope == "all" and search.rates.parse(text):
-                GLib.idle_add(self.render, gen, [], "正在查询欧洲央行参考汇率…")
+                GLib.idle_add(self.render, gen, [], tr("Fetching ECB reference rates…"))
 
                 def convert(seq, query):
                     with self.fx_lock:
@@ -533,7 +534,7 @@ class Launcher(Gtk.Application):
                             result = palette.results(query, index)
                             GLib.idle_add(self.render, seq, result)
                         except (OSError, ValueError):
-                            GLib.idle_add(self.render, seq, [], "无法获取汇率")
+                            GLib.idle_add(self.render, seq, [], tr("Could not fetch exchange rates"))
 
                 threading.Thread(target=convert, args=(gen, text), daemon=True).start()
                 continue
@@ -541,7 +542,7 @@ class Launcher(Gtk.Application):
                 result = palette.results(text, index, scope)
                 GLib.idle_add(self.render, gen, result)
             except (OSError, ValueError, docs.sqlite3.Error):
-                GLib.idle_add(self.render, gen, [], "暂时无法搜索，请检查配置或更新索引")
+                GLib.idle_add(self.render, gen, [], tr("Search unavailable. Check settings or refresh the index."))
 
     def fit_results(self):
         if not self.rows or not self.available_height:
@@ -575,7 +576,7 @@ class Launcher(Gtk.Application):
         self.footer.set_visible(filled)
         self.message.set_visible(active and not filled)
         self.message.set_text(
-            message or ("剪贴板中没有匹配项" if self.scope == "clip" else "没有匹配的结果")
+            message or (tr("No matching clipboard entries") if self.scope == "clip" else tr("No results"))
         )
         for row in items:
             self.list.append(self.result_row(row))
@@ -635,19 +636,19 @@ class Launcher(Gtk.Application):
         self.status.set_text(f"{row.get_index() + 1} / {len(self.rows)}")
         empty(self.hints)
         actions = {
-            "copy": [("↵", "复制结果")],
-            "clip": [("↵", "复制")],
-            "command": [("Ctrl ↵", "在终端运行"), ("↵", "后台运行")],
-            "local": [("Ctrl C", "复制"), ("Alt ↵", "属性"), ("Ctrl ↵", "所在目录"), ("↵", "打开")],
-            "window": [("↵", "切换窗口")],
-            "prefix": [("↵", "选择")],
+            "copy": [("↵", tr("Copy result"))],
+            "clip": [("↵", tr("Copy"))],
+            "command": [("Ctrl ↵", tr("Run in terminal")), ("↵", tr("Run in background"))],
+            "local": [("Ctrl C", tr("Copy")), ("Alt ↵", tr("Properties")), ("Ctrl ↵", tr("Show folder")), ("↵", tr("Open"))],
+            "window": [("↵", tr("Switch window"))],
+            "prefix": [("↵", tr("Select"))],
             "notice": [],
-            "emoji": [("↵", "选择表情")],
-        }.get(kind, [("↵", "打开")])
+            "emoji": [("↵", tr("Choose emoji"))],
+        }.get(kind, [("↵", tr("Open"))])
         if item.get("icon") == "material:folder":
-            actions = [("Tab", "补全"), *actions[1:]]
+            actions = [("Tab", tr("Complete")), *actions[1:]]
         if len(actions) < 3:
-            actions = [("↑ ↓", "选择"), *actions]
+            actions = [("↑ ↓", tr("Select")), *actions]
         for key, title in actions[-2:] if self.compact else actions:
             group = Gtk.Box(spacing=6)
             group.append(small(key, "keycap"))
@@ -677,7 +678,7 @@ class Launcher(Gtk.Application):
             activate(row, action)
         except (OSError, ValueError, GLib.Error, subprocess.SubprocessError) as error:
             empty(self.hints)
-            self.status.set_text("操作失败 · " + str(error))
+            self.status.set_text(tr("Action failed · ") + str(error))
             return
         self.quit()
 
@@ -686,7 +687,7 @@ class Launcher(Gtk.Application):
             return True
         self.confirmed_gen = self.generation
         empty(self.hints)
-        self.status.set_text("再按一次 Enter 确认后台运行，或按 Esc 取消")
+        self.status.set_text(tr("Press Enter again to run in the background, or Esc to cancel"))
         return False
 
     def key(self, _, key, code, state):

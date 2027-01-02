@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import qs.Common
 import Quickshell
 import Quickshell.Io
 import qs.Services
@@ -20,26 +21,26 @@ Singleton {
     readonly property bool sharing: running && state.clients > 0
     readonly property bool confirming: confirmation.running
     readonly property string summary: {
-        if (operation === "disconnect" || queued === "disconnect") return "正在断开连接…";
-        if (busy) return "正在切换…";
-        if (state.privacy?.mode === "preview") return "防窥预览中";
-        if (state.privacy?.error) return "请检查远程保护";
-        if (state.privacy?.masked) return "本机已请求遮挡";
-        if (confirming) return "再次点击确认关闭";
-        if (problem && state.available === undefined) return "读取失败";
-        if (state.available === undefined) return "正在检查…";
-        if (!available) return "未安装 Lamco";
-        if (state.socket && !running) return "按需启动";
-        if (state.failed) return "服务异常";
-        if (!running) return "已关闭";
-        if (!state.listening) return "未检测到监听";
-        return state.clients > 0 ? state.clients + " 个连接" : "已开启";
+        if (operation === "disconnect" || queued === "disconnect") return I18n.trFor("remoteDesktop", "Disconnecting…");
+        if (busy) return I18n.trFor("remoteDesktop", "Switching…");
+        if (state.privacy?.mode === "preview") return I18n.trFor("remoteDesktop", "Privacy preview");
+        if (state.privacy?.error) return I18n.trFor("remoteDesktop", "Check privacy protection");
+        if (state.privacy?.masked) return I18n.trFor("remoteDesktop", "Local masking requested");
+        if (confirming) return I18n.trFor("remoteDesktop", "Click again to stop");
+        if (problem && state.available === undefined) return I18n.trFor("remoteDesktop", "Could not read status");
+        if (state.available === undefined) return I18n.trFor("remoteDesktop", "Checking…");
+        if (!available) return I18n.trFor("remoteDesktop", "Lamco not installed");
+        if (state.socket && !running) return I18n.trFor("remoteDesktop", "On demand");
+        if (state.failed) return I18n.trFor("remoteDesktop", "Service error");
+        if (!running) return I18n.trFor("remoteDesktop", "Off");
+        if (!state.listening) return I18n.trFor("remoteDesktop", "Not listening");
+        return state.clients > 0 ? state.clients + I18n.trFor("remoteDesktop", " connected") : I18n.trFor("remoteDesktop", "On");
     }
 
     function disconnectCurrent(expected) {
         if (!sharing || busy) return;
         if (!expected || expected !== state.connection) {
-            ToastService.showWarning("未断开远程连接", problem || "连接已变化，请重试");
+            ToastService.showWarning(I18n.trFor("remoteDesktop", "Still connected"), problem || I18n.trFor("remoteDesktop", "Connection changed. Try again."));
             request("status");
             return;
         }
@@ -67,7 +68,7 @@ Singleton {
     function toggle() {
         if (busy) return;
         if (!available || state.socket) {
-            ToastService.showWarning("远程桌面", state.socket ? "已启用按需启动，请先检查 Lamco socket" : "请检查 Lamco RDP 用户服务");
+            ToastService.showWarning(I18n.trFor("remoteDesktop", "Remote Desktop"), state.socket ? I18n.trFor("remoteDesktop", "Socket activation is enabled. Check the Lamco socket") : I18n.trFor("remoteDesktop", "Check the Lamco RDP user service"));
             request("status");
             return;
         }
@@ -84,26 +85,26 @@ Singleton {
         if (!running) confirmation.stop();
         if (result.confirm) {
             confirmation.restart();
-            ToastService.showWarning("关闭可能中断远程连接", "请在 8 秒内再次点击确认");
+            ToastService.showWarning(I18n.trFor("remoteDesktop", "Stopping may disconnect clients"), I18n.trFor("remoteDesktop", "Click again within 8 seconds to confirm"));
         } else if (action === "disconnect") {
-            if (result.error) ToastService.showError("未能断开远程连接", result.error);
-            else if (result.warning) ToastService.showWarning("远程桌面", result.warning);
+            if (result.error) ToastService.showError(I18n.trFor("remoteDesktop", "Could not disconnect"), result.error);
+            else if (result.warning) ToastService.showWarning(I18n.trFor("remoteDesktop", "Remote Desktop"), result.warning);
             else {
-                ToastService.showInfo("已断开当前连接", "远程桌面仍允许新连接");
+                ToastService.showInfo(I18n.trFor("remoteDesktop", "Client disconnected"), I18n.trFor("remoteDesktop", "New connections are still allowed"));
                 reconnectWatch.restart();
             }
         } else if (action === "lock-on" || action === "lock-off") {
-            if (problem) ToastService.showError("远程结束后自动锁屏", problem);
-            else ToastService.showInfo("远程结束后自动锁屏", result.autoLock ? "已开启" : "已关闭");
+            if (problem) ToastService.showError(I18n.trFor("remoteDesktop", "Lock after disconnect"), problem);
+            else ToastService.showInfo(I18n.trFor("remoteDesktop", "Lock after disconnect"), result.autoLock ? I18n.trFor("remoteDesktop", "On") : I18n.trFor("remoteDesktop", "Off"));
         } else if (action.startsWith("privacy-")) {
-            if (problem) ToastService.showError("远程防窥", problem);
+            if (problem) ToastService.showError(I18n.trFor("remoteDesktop", "Privacy mode"), problem);
             else if (action !== "privacy-preview")
-                ToastService.showInfo("远程防窥", action === "privacy-on"
-                    ? "本次登录启用。连接后请先核对实体屏幕。" : "已关闭实验模式");
+                ToastService.showInfo(I18n.trFor("remoteDesktop", "Privacy mode"), action === "privacy-on"
+                    ? I18n.trFor("remoteDesktop", "Enabled for this login. Check the physical display after connecting.") : I18n.trFor("remoteDesktop", "Experimental mode off"));
         } else if (action !== "status") {
-            if (problem) ToastService.showError("远程桌面", problem);
-            else ToastService.showInfo("远程桌面", action === "enable" || action === "disable"
-                ? (state.autostart ? "已开启登录自启" : "已取消登录自启") : (running ? "服务已启动" : "服务已停止"));
+            if (problem) ToastService.showError(I18n.trFor("remoteDesktop", "Remote Desktop"), problem);
+            else ToastService.showInfo(I18n.trFor("remoteDesktop", "Remote Desktop"), action === "enable" || action === "disable"
+                ? (state.autostart ? I18n.trFor("remoteDesktop", "Login autostart enabled") : I18n.trFor("remoteDesktop", "Login autostart disabled")) : (running ? I18n.trFor("remoteDesktop", "Service started") : I18n.trFor("remoteDesktop", "Service is off")));
         }
         const next = queued;
         const expected = queuedConnection;
@@ -118,7 +119,7 @@ Singleton {
     onSharingChanged: {
         if (sharing && reconnectWatch.running) {
             reconnectWatch.stop();
-            ToastService.showWarning("远程桌面", "断开后检测到新连接，客户端可能已自动重连");
+            ToastService.showWarning(I18n.trFor("remoteDesktop", "Remote Desktop"), I18n.trFor("remoteDesktop", "A new connection appeared after disconnect. The client may have reconnected."));
         }
     }
     Timer {
@@ -170,13 +171,14 @@ Singleton {
     }
     Process {
         id: worker
+        environment: ({"NIRIFLOW_LANG": SessionData.locale || Qt.locale().name})
         stdout: StdioCollector { id: output }
         onExited: code => {
             let result;
             try {
                 result = JSON.parse(output.text);
             } catch (_) {
-                result = {error: "无法读取服务状态，请检查 Python 3 和 systemd"};
+                result = {error: I18n.trFor("remoteDesktop", "Cannot read service state. Check Python 3 and systemd.")};
             }
             root.finish(result);
         }

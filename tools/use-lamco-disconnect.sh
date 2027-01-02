@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Optional per-user override for the locally built 1.4.6 daemon.
 set -euo pipefail
+msg() {
+    case "${NIRIFLOW_INSTALL_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+        zh|zh_*|zh-*|zh.*) echo "$1" ;;
+        *) echo "$2" ;;
+    esac
+}
 if (( EUID == 0 || $# != 1 )); then
     echo 'Usage as a regular user: use-lamco-disconnect.sh BUILD_DIRECTORY' >&2
     exit 1
@@ -25,7 +31,7 @@ grep -q 'ProtocolIndependentCode::RpcInitiatedDisconnect,' src/main.rs
 grep -Fq 'Desktop disconnect: Deactivate All queued' vendor/ironrdp-server/src/server.rs
 [[ $(systemctl --user show "$unit" -p LoadState --value) == loaded ]]
 [[ $(systemctl --user show "$unit" -p ActiveState --value) == inactive ]] || {
-    echo '请先在控制中心关闭远程桌面，再安装用户级覆盖配置。' >&2
+    msg '请先在控制中心关闭远程桌面，再安装用户级覆盖配置。' 'Stop Remote Desktop in Control Center before installing the user override.' >&2
     exit 1
 }
 mkdir -p "$base" "$(dirname "$drop")" "$HOME/.local/bin"
@@ -41,21 +47,27 @@ SH
 cat >"$undo" <<'SH'
 #!/bin/bash
 set -euo pipefail
+msg() {
+    case "${NIRIFLOW_INSTALL_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+        zh|zh_*|zh-*|zh.*) echo "$1" ;;
+        *) echo "$2" ;;
+    esac
+}
 unit=app-io.lamco.rdp-server.service
 drop=$HOME/.config/systemd/user/$unit.d/80-dms-disconnect.conf
-[[ -f $drop ]] || { echo '当前已使用发行版服务。'; exit 0; }
+[[ -f $drop ]] || { msg '当前已使用发行版服务。' 'Already using the distribution service.'; exit 0; }
 grep -Fxq 'ExecStart=%h/.local/lib/dms-lamco-1.4.6/launch' "$drop"
 running=no
 if systemctl --user is-active --quiet "$unit"; then
-    test "$(busctl --user --auto-start=no get-property io.lamco.RdpServer /io/lamco/RdpServer io.lamco.RdpServer.Manager ActiveConnections)" = "u 0" || { echo '正在连接或无法确认，请断开后重试。';exit 1; }
+    test "$(busctl --user --auto-start=no get-property io.lamco.RdpServer /io/lamco/RdpServer io.lamco.RdpServer.Manager ActiveConnections)" = "u 0" || { msg '正在连接或无法确认，请断开后重试。' 'Active or unknown connections. Disconnect and try again.';exit 1; }
     running=yes
 fi
 mv "$drop" "$HOME/.local/lib/dms-lamco-1.4.6/disabled.conf"
 systemctl --user daemon-reload
 if [[ $running == yes ]]; then systemctl --user restart "$unit"; fi
-echo '已恢复发行版 Lamco，未修改自启。'
+msg '已恢复发行版 Lamco，未修改自启。' 'Restored the distribution Lamco service. Autostart unchanged.'
 SH
 chmod 700 "$base/launch" "$undo"
 printf '%s\n' '[Service]' 'ExecStart=' 'ExecStart=%h/.local/lib/dms-lamco-1.4.6/launch' >"$drop"
 systemctl --user daemon-reload
-echo "已配置，下一次手动启动服务时生效。恢复原版请运行 $undo"
+msg "已配置，下一次手动启动服务时生效。恢复原版请运行 $undo" "Setup complete. Start the service manually to apply. Restore with $undo"

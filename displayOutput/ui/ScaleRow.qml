@@ -13,7 +13,7 @@ SettingRow {
 
     signal stepRequested(int direction)
 
-    label: Config.text.rows.scale
+    label: Config.labels(I18n).rows.scale
 
     Rectangle {
         width: parent.width

@@ -83,21 +83,21 @@ var presetIds = ["internal", "extend", "mirror", "external"];
 
 // Returns { spec } or { error }. `remembered`: { name: { x, y } } from the last
 // normal setup, so "extend" puts monitors back where the user had them.
-function preset(id, monitors, remembered) {
+function preset(id, monitors, remembered, i18n) {
     var internal = monitors.filter(function (m) { return m.internal; });
     var external = monitors.filter(function (m) { return !m.internal; });
     var spec = {};
     var place;
     if (id === "internal") {
         if (!internal.length)
-            return { error: "未检测到内屏" };
+            return { error: i18n.trFor("displayOutput", "No built-in display found") };
         place = row(internal, remembered);
         monitors.forEach(function (m) {
             spec[m.name] = m.internal ? { enabled: true, mirror: "", x: place[m.name].x, y: 0 } : { enabled: false };
         });
     } else if (id === "external") {
         if (!external.length)
-            return { error: "未连接外接显示器" };
+            return { error: i18n.trFor("displayOutput", "No external display connected") };
         place = row(external, remembered);
         monitors.forEach(function (m) {
             spec[m.name] = m.internal ? { enabled: false } : { enabled: true, mirror: "", x: place[m.name].x, y: 0 };
@@ -109,13 +109,13 @@ function preset(id, monitors, remembered) {
         });
     } else if (id === "mirror") {
         if (monitors.length < 2)
-            return { error: "镜像模式至少需要两块屏幕" };
+            return { error: i18n.trFor("displayOutput", "Mirroring requires at least two displays") };
         var source = internal[0] || monitors[0];
         monitors.forEach(function (m) {
             spec[m.name] = m.name === source.name ? { enabled: true, mirror: "", x: 0, y: 0 } : { enabled: true, mirror: source.name };
         });
     } else {
-        return { error: "未知布局 " + id + "（可用布局为 " + presetIds.join("、") + "）" };
+        return { error: i18n.trFor("displayOutput", "Unknown layout: ") + id + i18n.trFor("displayOutput", " (available layouts: ") + presetIds.join(i18n.trFor("displayOutput", ", ")) + i18n.trFor("displayOutput", ")") };
     }
     return { spec: spec };
 }

@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import dms_bridge
+from nf_language import tr
 
 HOME = Path.home()
 CONF = Path(os.getenv("XDG_CONFIG_HOME", HOME / ".config")) / "niriflow/search.json"
@@ -115,7 +116,7 @@ def safe_name(name):
 
 def engine(key, url):
     if not isinstance(url, str):
-        raise ValueError("无效网页搜索地址")
+        raise ValueError(tr("Invalid web search URL"))
     parts = urlsplit(url)
     if (
         not re.fullmatch("[a-z][a-z0-9_-]{0,15}", key)
@@ -128,7 +129,7 @@ def engine(key, url):
         or len(url) > 1024
         or re.search(r"[\s\\\x00-\x1f]", url)
     ):
-        raise ValueError("使用英文短名和含 {query} 的 HTTPS 地址，不能在域名中插入查询")
+        raise ValueError(tr("Enter a short ASCII name and an HTTPS URL with {query} outside the hostname"))
     return url
 
 
@@ -138,7 +139,7 @@ LAUNCHER = {
     "fuzzy": "loose",
     "apps": 8,
     "files": 6,
-    "placeholder": "搜索应用、文件和设置",
+    "placeholder": tr("Search apps, files and settings"),
     "iconSize": 22,
     "width": 560,
     "rows": 5,
@@ -157,7 +158,7 @@ def option(key, value):
         low, high = LIMITS[key]
         if str(value).isdecimal() and low <= int(value) <= high:
             return int(value)
-        raise ValueError(f"请输入 {low} 到 {high} 之间的整数")
+        raise ValueError(tr("Enter a whole number from {0} to {1}").format(low, high))
     if key == "fuzzy" and value in ("off", "balanced", "loose"):
         return value
     if key in ("currency", "commands") and str(value).lower() in ("true", "false"):
@@ -170,26 +171,26 @@ def option(key, value):
         and re.fullmatch("#[a-fA-F0-9]{6}", value)
     ):
         return value
-    raise ValueError("无效选项，请检查数值范围或使用 #RRGGBB 颜色")
+    raise ValueError(tr("Check the allowed range or use a #RRGGBB color"))
 
 
 def config():
     data = json.loads(CONF.read_text()) if CONF.exists() else {}
     if not isinstance(data, dict):
-        raise ValueError("无效搜索配置")
+        raise ValueError(tr("Invalid search configuration"))
     roots = data.get("folders", {})
     engines = data.get("engines", DEFAULT_ENGINES.copy())
     if not isinstance(roots, dict) or not isinstance(engines, dict):
-        raise ValueError("无效搜索配置")
+        raise ValueError(tr("Invalid search configuration"))
     for path, mode in roots.items():
         if not Path(path).is_absolute() or mode not in ("names", "content", "exclude"):
-            raise ValueError("无效目录设置")
+            raise ValueError(tr("Invalid folder settings"))
     if not data.get("extendedEngines"):
         for key, template in EXTRA_ENGINES.items():
             engines.setdefault(key, template)
     prefs = data.get("launcher", {})
     if not isinstance(prefs, dict):
-        raise ValueError("无效启动器设置")
+        raise ValueError(tr("Invalid launcher settings"))
     if not data.get("extendedEngines") and (prefs.get("selection"), prefs.get("foreground")) == (
         "#246bce",
         "#ffffff",
@@ -224,7 +225,7 @@ def change(action, key="", value=""):
         if action == "add":
             path = Path(key).expanduser()
             if not key.strip() or not path.is_absolute() or not path.is_dir() or path.is_symlink():
-                raise ValueError("请选择可读取的本地目录")
+                raise ValueError(tr("Choose a readable local directory"))
             path = path.resolve()
             if (
                 path == Path("/")
@@ -235,15 +236,15 @@ def change(action, key="", value=""):
                     for s in (path.relative_to(HOME) if path.is_relative_to(HOME) else path).parts
                 )
             ):
-                raise ValueError("请勿选择根目录、缓存或敏感目录")
+                raise ValueError(tr("The root, cache and sensitive folders cannot be indexed"))
             if value not in ("names", "content", "exclude"):
-                raise ValueError("请选择名称、正文或排除")
+                raise ValueError(tr("Choose names, contents or exclude"))
             roots[str(path)] = value
         elif action == "option":
             data["launcher"][key] = option(key, value)
         elif action == "hidden":
             if key not in ("on", "off"):
-                raise ValueError("请选择 on 或 off")
+                raise ValueError(tr("Choose on or off"))
             data["hidden"] = key == "on"
         elif action == "remove":
             roots.pop(key, None)
@@ -252,7 +253,7 @@ def change(action, key="", value=""):
         elif action == "unengine":
             data["engines"].pop(key, None)
         else:
-            raise ValueError("无法识别的操作")
+            raise ValueError(tr("Unknown action"))
         CONF.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=CONF.parent, mode="w", delete=False) as f:
             json.dump(data, f, ensure_ascii=False, indent=2)

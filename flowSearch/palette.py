@@ -17,6 +17,7 @@ import dms_bridge
 import documents as docs
 import quick
 import search
+from nf_language import tr
 
 # DMS settings tab IDs, searchable in Chinese and English.
 TABS = {
@@ -54,6 +55,42 @@ TABS = {
     "plugins": "插件",
     "updater": "更新",
     "about": "关于",
+}
+TAB_LABELS = {
+    "plugin:flowSearch": "Search",
+    "personalization": "Personalization",
+    "theme": "Theme",
+    "theme_icons": "Icons",
+    "theme_cursor": "Cursor",
+    "theme_fonts": "Fonts",
+    "wallpaper_folders": "Wallpapers",
+    "dankbar": "Top bar",
+    "dock": "Dock",
+    "launcher": "Launcher",
+    "notifications": "Notifications",
+    "audio": "Audio",
+    "displays": "Displays",
+    "keybinds": "Shortcuts",
+    "keyboard": "Keyboard",
+    "fcitx5": "Input method",
+    "mouse_touchpad": "Mouse and touchpad",
+    "power_battery": "Power and battery",
+    "network": "Network",
+    "network_wifi": "Wi-Fi",
+    "network_vpn": "VPN",
+    "lock_screen": "Lock screen",
+    "greeter": "Greeter",
+    "default_apps": "Default apps",
+    "autostart": "Autostart",
+    "window_rules": "Window rules",
+    "date_time": "Date and time",
+    "locale": "Language and region",
+    "clipboard": "Clipboard",
+    "screenshot": "Screenshots",
+    "printers": "Printers",
+    "plugins": "Plugins",
+    "updater": "Updates",
+    "about": "About"
 }
 SUFFIXES = set(
     "com org net cn edu gov io dev app ai me co xyz top ms site cc cloud tech info"
@@ -118,7 +155,7 @@ def terminal_args(args):
         if name in ("kitty", "ghostty", "xdg-terminal-exec") and shutil.which(name):
             prefix = {"kitty": ["--hold"], "ghostty": ["--wait-after-command=true", "-e"]}
             return [name, *(options or prefix.get(name, [])), *args]
-    raise ValueError("没有可用的终端")
+    raise ValueError(tr("No terminal available"))
 
 
 def usage_key(row):
@@ -166,17 +203,17 @@ ENGINE_NAMES = {
     "cl": "Claude",
     "yt": "YouTube",
     "gh": "GitHub",
-    "web": "默认搜索",
-    "bd": "百度",
+    "web": tr("Default search"),
+    "bd": tr("Baidu"),
     "g": "Google",
-    "wiki": "维基百科",
+    "wiki": tr("Wikipedia"),
 }
 
 
 def clip_results(text):
     items = dms_bridge.clipboard(text)
     if items is None:
-        return [search.item("打开 DMS 剪贴板", "剪贴板服务未响应", "content_paste", "clipboard", "")]
+        return [search.item(tr("Open DMS clipboard"), tr("Clipboard service did not respond"), "content_paste", "clipboard", "")]
     return items
 
 
@@ -185,7 +222,7 @@ def settings_results(text):
         rows = dms_bridge.settings(text)
         if rows is not None:
             return rows
-    return [search.item("搜索 DMS 设置", text or "打开设置搜索", "settings", "settings_search", text)]
+    return [search.item(tr("Search DMS settings"), text or tr("Open settings search"), "settings", "settings_search", text)]
 
 
 def results(text, index, scope="all"):
@@ -223,7 +260,7 @@ def results(text, index, scope="all"):
     ):
         return clip_results(rest.strip())
     if text.casefold() in ("emoji", "表情", "表情符号"):
-        return [search.item("选择表情符号", "打开表情选择器", "mood", "emoji", "")]
+        return [search.item(tr("Choose an emoji"), tr("Open emoji picker"), "mood", "emoji", "")]
     if first == "?":
         return settings_results(rest)
     return mixed(text, index, cfg)
@@ -244,20 +281,21 @@ def mixed(text, index, cfg):
     direct = address(text)
     output = []
     if direct:
-        output.append(search.item(direct, "在浏览器中打开", "public", "url", direct))
+        output.append(search.item(direct, tr("Open in browser"), "public", "url", direct))
     for kind, count in (("app", prefs["apps"]), ("window", 3)):
         output.extend(rank([r for r in rows if r["kind"] == kind], usage)[:count])
     tokens = text.casefold().split()
     for tab, keywords in TABS.items():
-        if all(t in (tab + " " + keywords).casefold() for t in tokens):
-            output.append(search.item(keywords.split()[0], "DMS 系统设置", "settings", "tab", tab))
+        label = tr(TAB_LABELS[tab])
+        if all(t in (tab + " " + keywords + " " + TAB_LABELS[tab]).casefold() for t in tokens):
+            output.append(search.item(label, tr("DMS system settings"), "settings", "tab", tab))
             break
     files = [r for r in rows if r["kind"] == "local"]
     output.extend(rank(files, usage)[: prefs["files"]])
     if prefs["commands"] and command_args(text):
         output.append(
             search.item(
-                text, "运行命令 · 回车在后台运行 · Ctrl + Enter 在终端运行", "terminal", "command", text
+                text, tr("Command · Enter to run in background · Ctrl+Enter for terminal"), "terminal", "command", text
             )
         )
     if (
@@ -270,8 +308,8 @@ def mixed(text, index, cfg):
         template = cfg["engines"]["web"]
         output.append(
             search.item(
-                "搜索「" + text + "」",
-                "网页 · " + urlsplit(template).hostname,
+                tr("Search for “{0}”").format(text),
+                tr("Web · ") + urlsplit(template).hostname,
                 "public",
                 "url",
                 quick.url(template, text),

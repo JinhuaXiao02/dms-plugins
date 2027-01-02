@@ -100,7 +100,7 @@ class TestRdp(unittest.TestCase):
 
     def test_loopback_does_not_offer_external_ips(self):
         self.assertEqual(rdp.addresses("127.0.0.1", "3389"),
-                         [{"label": "仅本机", "value": "127.0.0.1:3389"}])
+                         [{"label": rdp.tr("Local only", "仅本机"), "value": "127.0.0.1:3389"}])
         self.assertFalse(self.calls)
 
     @patch.object(rdp.time, "sleep")

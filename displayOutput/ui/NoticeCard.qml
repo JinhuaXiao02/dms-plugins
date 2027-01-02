@@ -65,7 +65,7 @@ Rectangle {
             spacing: Theme.spacingXXS
 
             StyledText {
-                text: Config.text.title
+                text: Config.labels(I18n).title
                 font.pixelSize: Theme.fontSizeSmall - 2
                 font.weight: Font.Medium
                 font.letterSpacing: 0.4
@@ -98,7 +98,7 @@ Rectangle {
             iconName: "close"
             iconSize: 16
             iconColor: area.containsMouse ? Theme.surfaceText : Theme.surfaceVariantText
-            tooltipText: Config.text.close
+            tooltipText: Config.labels(I18n).close
             onClicked: root.dismissed(root.notice.id)
         }
     }
