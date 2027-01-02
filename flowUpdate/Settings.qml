@@ -32,7 +32,8 @@ PluginSettings {
         function refreshIfNeeded() {
             if (checkedUpstream || busy) return;
             checkedUpstream = true;
-            if (!health.time || Date.now() / 1000 - health.time > 21600)
+            const probing = ["running", "missing", "outdated", "unavailable"].includes(health.adaptation?.state);
+            if (!health.time || !health.adaptation || Date.now() / 1000 - health.time > (probing ? 300 : 21600))
                 run("compatibility");
         }
         property string action: ""
@@ -289,7 +290,73 @@ PluginSettings {
         }
 
         Group {
-            Heading { text: I18n.trFor("flowUpdate", "Patch builds") }
+            id: upstreamBox
+            readonly property var probe: panel.health.adaptation || ({})
+            readonly property string phase: probe.state || "unavailable"
+            readonly property bool running: phase === "running"
+            readonly property bool conflict: phase === "failed" && ["display", "input"].includes(probe.step)
+            readonly property bool hasRun: /^[1-9][0-9]*$/.test(String(probe.run || ""))
+            readonly property string stepLabel: ({
+                source: I18n.trFor("flowUpdate", "Release or source verification failed"),
+                display: I18n.trFor("flowUpdate", "Display patch conflict"),
+                input: I18n.trFor("flowUpdate", "Local input patch conflict"),
+                dependencies: I18n.trFor("flowUpdate", "Dependency verification failed"),
+                environment: I18n.trFor("flowUpdate", "Build environment failed"),
+                build: I18n.trFor("flowUpdate", "Compilation failed"),
+                test: I18n.trFor("flowUpdate", "Self-check failed"),
+                publish: I18n.trFor("flowUpdate", "Candidate upload failed")
+            })[probe.step] || I18n.trFor("flowUpdate", "Check failed")
+
+            Heading { text: I18n.trFor("flowUpdate", "Niri patch compatibility") }
+            Version {
+                label: I18n.trFor("flowUpdate", "Patch baseline → upstream release")
+                value: (upstreamBox.probe.baseline || "—") + "  →  " + (upstreamBox.probe.upstream || "—")
+            }
+            Version {
+                visible: !!upstreamBox.probe.version
+                label: I18n.trFor("flowUpdate", "Tested source")
+                value: (upstreamBox.probe.version || "") + " · " + (upstreamBox.probe.revision || "")
+            }
+            Caption {
+                font.weight: Font.DemiBold
+                color: upstreamBox.phase === "failed" ? Theme.error : Theme.primary
+                text: ({
+                    baseline: I18n.trFor("flowUpdate", "Current baseline passed"),
+                    candidate: I18n.trFor("flowUpdate", "Build passed · Hardware verification pending"),
+                    running: I18n.trFor("flowUpdate", "Testing upstream release…"),
+                    outdated: I18n.trFor("flowUpdate", "Waiting for a test of the latest release"),
+                    unconfirmed: I18n.trFor("flowUpdate", "Build passed · Latest release unknown"),
+                    missing: I18n.trFor("flowUpdate", "No test for this project commit"),
+                    incomplete: I18n.trFor("flowUpdate", "Test incomplete"),
+                    failed: upstreamBox.stepLabel
+                })[upstreamBox.phase] || I18n.trFor("flowUpdate", "Upstream test unavailable")
+            }
+            Caption {
+                text: upstreamBox.conflict
+                    ? I18n.trFor("flowUpdate", "The report lists the patch and files to review. The installed build is unchanged.")
+                    : I18n.trFor("flowUpdate", "CI checks the latest stable Niri after pushes and every week. Candidates need manual review and never replace the installed patch.")
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: Theme.spacingS
+                DButton {
+                    text: I18n.trFor("flowUpdate", "Refresh results")
+                    enabled: !panel.busy
+                    variant: "tonal"
+                    onClicked: panel.run("compatibility")
+                }
+                DButton {
+                    text: I18n.trFor("flowUpdate", "View report")
+                    visible: upstreamBox.hasRun
+                    variant: "tonal"
+                    onClicked: Qt.openUrlExternally("https://github.com/JinhuaXiao02/niriflow/actions/runs/" + upstreamBox.probe.run)
+                }
+            }
+        }
+
+        Group {
+            Heading { text: I18n.trFor("flowUpdate", "Pinned patch builds") }
             Version {
                 label: I18n.trFor("flowUpdate", "CI · Current commit")
                 value: ({"pass": I18n.trFor("flowUpdate", "Passed"), "fail": I18n.trFor("flowUpdate", "Failed"), "running": I18n.trFor("flowUpdate", "Running"), "missing": I18n.trFor("flowUpdate", "No record"),

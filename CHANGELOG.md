@@ -2,6 +2,10 @@
 
 English · [简体中文](CHANGELOG.zh-CN.md)
 
+## flowUpdate 1.3.0
+
+Added a separate upstream Niri compatibility report with per-patch failures and a manual hardware verification stage.
+
 ## Internationalization
 
 Display Output 1.1, Remote Desktop 1.5, NiriFlow Search 1.6 and NiriFlow Update 1.2 add English and Simplified Chinese interfaces. Plugin IDs, saved preferences and search aliases are preserved. The app cache now distinguishes display languages.

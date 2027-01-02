@@ -2,7 +2,7 @@
     "id": "flowUpdate",
     "name": "NiriFlow Update",
     "description": "Check compatibility, test patches, update or restore NiriFlow, and review system updates separately.",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "author": "NiriFlow contributors",
     "type": "daemon",
     "component": "./Entry.qml",
