@@ -145,7 +145,7 @@ PluginSettings {
             id: localBox
             RowLayout {
                 Layout.fillWidth: true
-                Heading { text: "NiriFlow" }
+                Heading { text: panel.current.version ? "NiriFlow   " + panel.current.version : "NiriFlow" }
                 Text {
                     text: "main"
                     color: Theme.primary
@@ -185,7 +185,7 @@ PluginSettings {
             }
             Flow {
                 Layout.fillWidth: true
-                implicitHeight: childrenRect.height
+                Layout.preferredHeight: childrenRect.height
                 spacing: Theme.spacingS
                 DButton {
                     text: "更新 NiriFlow"
@@ -226,12 +226,12 @@ PluginSettings {
             Caption {
                 visible: !!pkgBox.plan || (panel.checking && panel.target === "system")
                 color: Theme.primary
-                text: !pkgBox.plan ? "正在查询软件源…" : !pkgBox.plan.actions.length ? "当前没有桌面包更新"
-                    : pkgBox.plan.commands.join("  ·  ") + "\n请在打开的终端中核对清单并授权。更新前请保存工作。"
+                text: !pkgBox.plan ? "正在查询软件源…" : !pkgBox.plan.actions.length ? "没有可用更新"
+                    : (pkgBox.plan.count ? "可更新 " + pkgBox.plan.count + " 个软件包  ·  " : "") + pkgBox.plan.commands.join("  ·  ") + "\n请在打开的终端中核对清单并授权。更新前请保存工作。"
             }
             Flow {
                 Layout.fillWidth: true
-                implicitHeight: childrenRect.height
+                Layout.preferredHeight: childrenRect.height
                 spacing: Theme.spacingS
                 DButton {
                     text: "检查系统更新"
