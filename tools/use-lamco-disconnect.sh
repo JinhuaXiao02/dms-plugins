@@ -19,6 +19,8 @@ done
 grep -aFq 'DMS capture: fresh frame sent' target/release/lamco-rdp-server
 grep -aFq 'DMS capture: released idle stream' target/release/lamco-rdp-server
 grep -aFq 'Desktop disconnect: Deactivate All queued' target/release/lamco-rdp-server
+grep -aFq 'NiriFlow pointer' target/release/lamco-rdp-server
+grep -aFq 'NiriFlowDesktop' target/release/lamco-rdp-server
 grep -q 'ProtocolIndependentCode::RpcInitiatedDisconnect,' src/main.rs
 grep -Fq 'Desktop disconnect: Deactivate All queued' vendor/ironrdp-server/src/server.rs
 [[ $(systemctl --user show "$unit" -p LoadState --value) == loaded ]]

@@ -22,6 +22,9 @@ Singleton {
     readonly property string summary: {
         if (operation === "disconnect" || queued === "disconnect") return "正在断开连接…";
         if (busy) return "正在切换…";
+        if (state.privacy?.mode === "preview") return "防窥预览中";
+        if (state.privacy?.error) return "请检查远程保护";
+        if (state.privacy?.masked) return "本机已请求遮挡";
         if (confirming) return "再次点击确认关闭";
         if (problem && state.available === undefined) return "读取失败";
         if (state.available === undefined) return "正在检查…";
@@ -55,7 +58,7 @@ Singleton {
         const dir = PluginService.getPluginPath("remoteDesktop");
         if (!dir) return;
         operation = action;
-        const args = ["python3", "-I", dir + "/rdp.py", action];
+        const args = ["python3", "-IB", dir + "/rdp.py", action];
         if (action === "disconnect") args.push(expected);
         worker.command = args;
         worker.running = true;
@@ -89,6 +92,14 @@ Singleton {
                 ToastService.showInfo("已断开当前连接", "远程桌面仍允许新连接");
                 reconnectWatch.restart();
             }
+        } else if (action === "lock-on" || action === "lock-off") {
+            if (problem) ToastService.showError("远程结束后自动锁屏", problem);
+            else ToastService.showInfo("远程结束后自动锁屏", result.autoLock ? "已开启" : "已关闭");
+        } else if (action.startsWith("privacy-")) {
+            if (problem) ToastService.showError("远程防窥", problem);
+            else if (action !== "privacy-preview")
+                ToastService.showInfo("远程防窥", action === "privacy-on"
+                    ? "本次登录启用。连接后请先核对实体屏幕。" : "已关闭实验模式");
         } else if (action !== "status") {
             if (problem) ToastService.showError("远程桌面", problem);
             else ToastService.showInfo("远程桌面", action === "enable" || action === "disable"
@@ -150,7 +161,7 @@ Singleton {
         onTriggered: root.request("status")
     }
     Timer {
-        interval: root.watching || root.sharing || !monitor.running ? 4000 : 20000
+        interval: root.state.privacy?.mode === "preview" ? 900 : root.watching || root.sharing || !monitor.running ? 4000 : 20000
         running: true
         repeat: true
         onTriggered: {

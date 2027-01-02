@@ -48,3 +48,14 @@
 组件通过 `systemctl --user` 控制当前账户的服务。检测到连接或无法确认连接数时，关闭服务需要在 8 秒内再次确认。按需启动的 socket 正在监听时只展示状态。
 
 只读检查可运行 `python3 -I ~/.config/dms/plugins/remoteDesktop/rdp.py status`。
+
+## NiriFlow 远程模块
+
+完整安装或在 [NiriFlow](https://github.com/JinhuaXiao02/niriflow) 执行 `./niriflow rdp`，会在本机构建带 NiriFlowDesktop 接口的 Lamco 1.4.6，安装用户级监控和鼠标适配。已有桌面单独更新插件可用 `./install.sh --plugins-only`。结束已有会话后重新登录生效。仅安装本插件时仍可管理原版 Lamco，额外功能需要配套程序。
+
+- 官方 Niri 为默认选项。断开自动锁屏默认开启，按用户保存选择。监控只记录本次图形登录内的会话编号和待处理状态，不把未完成认证的连接视作进入桌面。正常断开、客户端掉线以及手动结束后都会请求 DMS 锁屏。网络掉线需等待服务端检测。
+- `Ctrl+Alt+Esc` 只断开当前已登录的连接。保留监听和本次防窥选择，空闲时无操作，预览时只取消预览。要禁止后续登录请手动关闭远程服务。
+- 通过 RDP 握手平台和兼容提示选择指针。移动端通常嵌入画面，桌面端通常由客户端绘制。客户端报告可能不准确。平台信息不用于认证。运行时覆盖不写入个人 TOML。
+- 可选 `./niriflow rdp --rdp-backend biri` 使用 [Biri](https://github.com/barrulus/biri)，下次登录后在远程桌面详情开启纯黑防窥。每次登录默认关闭。眼睛按钮预览约 5 秒，预览中有人连入只保护本次连接。启用后本机纯黑，远端继续工作，背光、键鼠和其他截图工具仍可用，开始遮挡有延迟。请勿启用 shaders-in-capture。首次使用需现场验证。
+- 监控遇到故障会重试，必要时会断开受影响的连接，保留监听。Biri 可在等待 DMS 安全锁定时临时遮黑，官方 Niri 只会重试锁屏，无法保证画面遮挡。黑屏不能代替安全锁屏。
+- `./niriflow rdp --rdp-backend niri` 恢复系统合成器。`./niriflow rdp --rollback` 恢复上次远程模块改动前的文件。回退前请确认没有连接，退出 Niri 后执行。

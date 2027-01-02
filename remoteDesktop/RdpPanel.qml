@@ -39,6 +39,55 @@ Column {
         enabled: root.usable && !root.info.socket
         onToggled: value => RdpService.request(value ? "enable" : "disable")
     }
+    CcToggleRow {
+        width: parent.width
+        iconName: "lock"
+        text: "远程结束后自动锁屏"
+        description: "最后一个已登录的客户端断开时锁屏，独立于防窥"
+        visible: !!root.info.privacy?.managed
+        checked: !!root.info.autoLock
+        enabled: root.usable
+        onToggled: value => RdpService.request(value ? "lock-on" : "lock-off")
+    }
+    CcToggleRow {
+        width: parent.width
+        iconName: "privacy_tip"
+        text: "远程防窥 · 实验"
+        description: !root.info.privacy?.ready ? "可选功能，需安装 Biri 并重新登录"
+                   : root.info.privacy?.mode === "preview" ? "纯黑预览中，5 秒后恢复"
+                   : root.info.privacy?.mode === "temporary" ? "仅遮挡本次连接，断开后恢复原设置"
+                   : root.info.privacy?.masked ? "本机纯黑遮挡中"
+                   : root.info.privacy?.mode === "watch" ? "连接后本机显示纯黑，远端正常操作"
+                   : "只对本次登录有效，默认关闭"
+        checked: root.info.privacy?.mode === "watch"
+        enabled: root.usable && !!root.info.privacy?.ready && root.info.privacy?.mode !== "preview"
+        onToggled: value => RdpService.request(value ? "privacy-on" : "privacy-off")
+    }
+    Row {
+        width: parent.width
+        visible: !!root.info.privacy?.managed
+        spacing: Theme.spacingS
+        StyledText {
+            width: parent.width - preview.width - parent.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.info.privacy?.error || "Ctrl+Alt+Esc 只断开当前连接，保留远程监听。黑屏不禁用键鼠或截图。"
+            color: root.info.privacy?.error ? Theme.error : Theme.surfaceVariantText
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+        }
+        DActionButton {
+            id: preview
+            visible: !!root.info.privacy?.ready
+            iconName: "visibility"
+            iconColor: Theme.primary
+            iconSize: Theme.iconSizeSmall
+            buttonSize: Theme.buttonHeightXS
+            tooltipText: "本机纯黑预览 5 秒，不触发锁屏"
+            enabled: root.usable && root.info.privacy?.mode === "off" && !root.info.privacy?.masked && !RdpService.sharing
+            onClicked: RdpService.request("privacy-preview")
+        }
+    }
     StyledText {
         width: parent.width
         visible: text.length > 0

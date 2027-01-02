@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -44,15 +45,22 @@ def connections():
     return [row[0] for row in result["data"][0]]
 
 
-def disconnect(expected):
+def request_disconnect(expected):
     # A stale button must never disconnect a replacement client. Lamco 1.4.6
     # accepts only one active session. Don't guess if the list is ambiguous.
     if not expected or connections() != [expected]:
-        return dict(status(), error="远程连接已变化，未断开任何新连接")
+        return "远程连接已变化，未断开任何新连接"
     reply = run("busctl", "--user", "--auto-start=no", "call", *MANAGER,
                 "DisconnectClient", "ss", expected, "Disconnected by desktop user")
     if reply != "b true":
-        return dict(status(), error="Lamco 未接受断开请求")
+        return "Lamco 未接受断开请求"
+    return None
+
+
+def disconnect(expected):
+    error = request_disconnect(expected)
+    if error:
+        return dict(status(), error=error)
     # The reply only confirms queueing. Clients on slow links can take tens
     # of seconds to close. Observe the original ID, never resend the command.
     deadline = time.monotonic() + 35
@@ -151,6 +159,17 @@ def dispatch(action, expected=None):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(dispatch(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None), ensure_ascii=False))
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        sys.dont_write_bytecode = True
+        import privacy
+        action = sys.argv[1]
+        if action in ("privacy-on", "privacy-off", "privacy-preview", "lock-on", "lock-off"):
+            privacy.control(action)
+            result = status()
+        else:
+            result = dispatch(action, sys.argv[2] if len(sys.argv) > 2 else None)
+        result["privacy"] = privacy.status()
+        result["autoLock"] = not privacy.DISABLED.exists()
+        print(json.dumps(result, ensure_ascii=False))
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False))

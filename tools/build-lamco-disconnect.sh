@@ -55,6 +55,8 @@ s = s.replace("if handle.quit(reason).is_err() {", """use ironrdp_pdu::rdp::serv
 p.write_text(s)
 PY
 python3 -I "$tools/lamco-capture.py"
+python3 -I "$tools/lamco-cursor.py"
+python3 -I "$tools/lamco-desktop.py"
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=12
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_PROFILE_RELEASE_DEBUG=0
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} RUSTFLAGS="-C linker=cc"
@@ -64,4 +66,6 @@ target/release/lamco-rdp-server --version
 grep -aFq 'DMS capture: fresh frame sent' target/release/lamco-rdp-server
 grep -aFq 'DMS capture: released idle stream' target/release/lamco-rdp-server
 grep -aFq 'Desktop disconnect: Deactivate All queued' target/release/lamco-rdp-server
+grep -aFq 'NiriFlow pointer' target/release/lamco-rdp-server
+grep -aFq 'NiriFlowDesktop' target/release/lamco-rdp-server
 echo "Built: $work/target/release/lamco-rdp-server"

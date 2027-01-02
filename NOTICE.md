@@ -13,3 +13,5 @@ Copyright © 2026 NiriFlow contributors. 本仓库中有权独立授权的原创
 - 独立搜索窗口参考了 [Lightning Search Launcher](https://github.com/mihierkansal/lightning-search-gnome)（Avimanyu Rimal、Mihier Kansal，GPL-3.0-or-later）的交互与功能设计。NiriFlow 使用 Python、GTK 4 和 gtk4-layer-shell 重新实现，未打包 GNOME 扩展。
 - 汇率查询使用[欧洲央行参考汇率](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)。NiriFlow 在本地换算和舍入，仓库不包含汇率数据。
 - 搜索可调用本机 [Dux Search](https://github.com/duxlabs-dev/dux-search)、[Emoji & Unicode Launcher](https://github.com/devnullvoid/dms-emoji-launcher) 和 [Pinyin App Search](https://github.com/DonKongPaPa/dms-plugin-pinyin-app-search)。网页短名参考 [DankQuickSearch](https://github.com/alcxyz/DankQuickSearch)。仓库不打包这些项目的插件代码、图标或数据表。
+
+- 可选的 [Biri](https://github.com/barrulus/biri) 是 Niri 分支，沿用上游许可。安装器只在用户选择后下载并保留所选包内的 LICENSE。仓库不包含其二进制文件。

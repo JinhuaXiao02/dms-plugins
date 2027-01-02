@@ -1,0 +1,11 @@
+// The display shader runs after capture. Keep the pointer below the mask.
+include "session.kdl"
+global-shader {
+    enable
+    reads-cursor
+    redraw "on-damage"
+    source "
+    vec4 global_color(vec3 coord) {
+        return vec4(0.0, 0.0, 0.0, 1.0);
+    }"
+}

@@ -29,7 +29,7 @@ PluginComponent {
     ccWidgetIsActive: RdpService.running
     onCcWidgetToggled: RdpService.toggle()
     onCcWidgetExpanded: RdpService.request("status")
-    ccDetailHeight: 200 + Math.min(3, RdpService.state.endpoints?.length ?? 0) * 72
+    ccDetailHeight: 270 + (RdpService.state.privacy?.managed ? 116 : 0) + Math.min(3, RdpService.state.endpoints?.length ?? 0) * 72
         + (RdpService.problem || RdpService.confirming || RdpService.state.socket || !RdpService.available ? 48 : 0)
     ccDetailContent: Component {
         Flickable {

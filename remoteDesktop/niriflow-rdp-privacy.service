@@ -1,0 +1,18 @@
+[Unit]
+Description=NiriFlow remote display privacy and lock on disconnect
+PartOf=graphical-session.target
+After=niri.service
+ConditionEnvironment=NIRI_SOCKET
+
+[Service]
+Type=exec
+ExecCondition=/usr/bin/python3 -IB %h/.local/lib/niriflow/rdp-privacy/privacy.py supported
+Restart=always
+RestartSec=1
+UMask=0077
+ExecStart=/usr/bin/python3 -IB %h/.local/lib/niriflow/rdp-privacy/privacy.py worker
+ExecStopPost=/usr/bin/python3 -IB %h/.local/lib/niriflow/rdp-privacy/privacy.py cleanup
+TimeoutStopSec=24
+
+[Install]
+WantedBy=graphical-session.target
