@@ -169,6 +169,11 @@ PluginSettings {
                 value: localBox.plan?.guard ? "有更新" : "已安装"
             }
             Version {
+                visible: !!panel.current.dpms
+                label: "Niri 防窥补丁"
+                value: panel.current.dpms || ""
+            }
+            Version {
                 visible: !!panel.current.biri
                 label: "Biri"
                 value: panel.current.biri + (localBox.plan?.biri ? "  →  " + localBox.plan.biriVersion : "")

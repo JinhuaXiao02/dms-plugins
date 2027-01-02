@@ -16,7 +16,7 @@ class Privacy(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path=Path(tmp.name)
-        for name,val in dict(ROOT=path, RUNTIME=path, STATE=path/"state", ACTIVE=path/"active",
+        for name,val in dict(ROOT=path, RUNTIME=path, LEASE=path/"lease", STATE=path/"state", ACTIVE=path/"active",
                              REQUEST=path/"request", DISABLED=path/"disabled").items():
             self.enterContext(patch.object(p,name,val))
         self.enterContext(patch.dict(os.environ,NIRI_SOCKET="test"))
@@ -30,6 +30,24 @@ class Privacy(unittest.TestCase):
         p.set_mode("watch")
         with patch.dict(os.environ,NIRI_SOCKET="new"):
             self.assertEqual(p.requested(),"off")
+
+    def test_session_identity_and_expiry(self):
+        with patch.object(p.time, "monotonic_ns", return_value=1):
+            p.publish((101, 7, True))
+            self.assertTrue(p.heartbeat_live())
+            self.assertEqual(p.LEASE.stat().st_mode & 0o777, 0o600)
+            with patch.object(p, "compositor", return_value=43):
+                self.assertFalse(p.heartbeat_live())
+        with patch.object(p.time, "monotonic_ns", return_value=1_500_000_001):
+            self.assertFalse(p.heartbeat_live())
+        p.publish()
+        self.assertFalse(p.LEASE.exists())
+
+    def test_explicit_wake_does_not_leave_permission(self):
+        with patch.object(p, "local_control", return_value=True), patch.object(p, "run", side_effect=OSError):
+            with self.assertRaises(OSError):
+                p.load(p.SESSION)
+        self.assertFalse(p.LEASE.exists())
 
     def test_idle_probe_restart_and_short_session(self):
         self.assertFalse(p.ended(None,(8,1,False)))

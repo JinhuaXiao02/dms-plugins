@@ -1,4 +1,4 @@
-"""RDP session guard for Niri. Only the optional Biri backend controls the physical display."""
+"""NiriFlow per-login DPMS input guard and legacy Biri support."""
 import json
 import os
 from pathlib import Path
@@ -29,6 +29,8 @@ ACTIVE = ROOT / "active.kdl"
 SERVICE = "niriflow-rdp-privacy.service"
 BUS = "io.lamco.RdpServer"
 RUNTIME = Path(os.getenv("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "niriflow-rdp"
+CONTROL = ROOT / "niri-dpms"
+LEASE = RUNTIME / "local-control"
 STATE = RUNTIME / "state.json"
 REQUEST = RUNTIME / "display.json"
 DISABLED = Path.home() / ".config/niriflow/rdp-auto-lock.disabled"
@@ -45,7 +47,7 @@ def compositor():
     match = re.search(r"\.(\d+)\.sock$", os.environ.get("NIRI_SOCKET", ""))
     if match and (ROOT / ".managed").is_file():
         pid = int(match[1])
-        for binary in (BINARY, Path("/usr/bin/niri")):
+        for binary in (CONTROL, BINARY, Path("/usr/bin/niri")):
             try:
                 if binary.samefile(f"/proc/{pid}/exe"):
                     return pid
@@ -54,7 +56,32 @@ def compositor():
     return 0
 
 
+def local_control():
+    pid = compositor()
+    try:
+        return bool(pid and CONTROL.samefile(f"/proc/{pid}/exe"))
+    except OSError:
+        return False
+
+
+def publish(login=None):
+    # Nothing persists across logins. Expiry is checked inside Niri even if
+    # the worker is killed without running cleanup.
+    if login is None:
+        LEASE.unlink(missing_ok=True)
+        return
+    pid = compositor()
+    if not pid:
+        raise RuntimeError("Niri 会话已结束")
+    RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=RUNTIME, delete=False) as stream:
+        stream.write(f"{pid} {login[0]} {login[1]} {time.monotonic_ns()}")
+    os.replace(stream.name, LEASE)
+
+
 def can_mask():
+    if local_control():
+        return True
     pid = compositor()
     try:
         return bool(pid and SESSION.is_file() and MASK.is_file() and ACTIVE.is_file()
@@ -72,16 +99,31 @@ def save(mode, masked=False, error=""):
         os.replace(path, STATE)
 
 
+def heartbeat_live():
+    try:
+        pid, owner, epoch, stamp = map(int, LEASE.read_text().split())
+        return (pid == compositor() and owner > 0 and epoch > 0 and
+                0 <= time.monotonic_ns() - stamp < 1_500_000_000)
+    except (OSError, ValueError):
+        return False
+
+
 def status():
     managed = bool(compositor())
     ready = managed and can_mask()
     try:
         state = json.loads(STATE.read_bytes())
         if managed and state.get("socket") == os.environ.get("NIRI_SOCKET"):
-            return dict(managed=True, ready=ready, mode=state["mode"], masked=state["masked"], error=state["error"])
+            local = local_control()
+            error = state["error"]
+            if (local and not error and state["mode"] == "watch" and
+                    state["masked"] and not heartbeat_live()):
+                error = "未收到有效的输入保护信号，请核对本机屏幕"
+            return dict(managed=True, localControl=local, ready=ready,
+                        mode=state["mode"], masked=state["masked"], error=error)
     except (OSError, KeyError, ValueError, AttributeError, TypeError):
         pass
-    return dict(managed=managed, ready=ready, mode="off", masked=False, error="")
+    return dict(managed=managed, localControl=local_control(), ready=ready, mode="off", masked=False, error="")
 
 
 class Connections:
@@ -128,6 +170,17 @@ def load(path):
     # IPC reports success. Keep one watched root for both transitions.
     if path not in (MASK, SESSION):
         raise ValueError("未知的防窥配置")
+    if local_control():
+        if path == MASK:
+            run(CONTROL, "msg", "action", "power-off-monitors")
+        else:
+            # Authorize only this explicit restore, even if a cast remains.
+            publish((0, 0))
+            try:
+                run(CONTROL, "msg", "action", "power-on-monitors")
+            finally:
+                publish()
+        return
     run(BINARY, "validate", "-c", path)
     pid = compositor()
     if not pid or not ACTIVE.is_file():
@@ -233,6 +286,8 @@ def resume():
 
 
 def applied_mask():
+    if local_control():
+        return status()["masked"]
     # A kill can land between changing the watched file and updating state.
     try:
         return ACTIVE.read_text().strip() == 'include "privacy.kdl"'
@@ -255,6 +310,8 @@ def disconnect_failed_session(expected):
 
 
 def cleanup(failed):
+    if local_control():
+        publish()
     if not compositor():
         return
     previous, pending, temporary = resume()
@@ -309,6 +366,9 @@ def worker():
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    guarded = local_control()
+    if guarded:
+        publish()
     connections = Connections()
     prev, pending, temporary = resume()
     mode = requested()
@@ -323,6 +383,8 @@ def worker():
         try:
             current = connections.query()
         except FAILURES:
+            if guarded:
+                publish()
             # When Lamco restarts its bus name can disappear mid-query.
             if unavailable is None:
                 unavailable = time.monotonic()
@@ -348,6 +410,11 @@ def worker():
             mode = "off"
         if temporary:
             mode = "temporary"
+        protect = guarded and mode == "watch" and current[2]
+        if guarded and (changed or (not protect and (not last or last[0] == "watch" and last[1]))):
+            publish()
+        if protect:
+            publish(current)
         commit = (current, pending, temporary)
         if commit != last_commit:
             checkpoint(*commit)
@@ -361,7 +428,7 @@ def worker():
         # A requested lock must be covered even when the remote session
         # itself had no privacy mask. Keep it covered until DMS confirms.
         want = shielding and (pending or mode in ("preview", "temporary") or (mode == "watch" and current[2]))
-        if want and not masked:
+        if want and (not masked or (protect and (changed or not last or last[0] != "watch"))):
             save(mode, True)
             last = None
             checked = time.time()
@@ -384,7 +451,7 @@ def worker():
                 continue
             load(SESSION)
             masked = False
-        if masked and time.time() - checked >= 2:
+        if masked and not guarded and time.time() - checked >= 2:
             now = time.time()
             journal(compositor(), checked)
             checked = now
@@ -424,7 +491,7 @@ def control(action):
             DISABLED.touch(mode=0o600)
     elif action in ("privacy-on", "privacy-off", "privacy-preview"):
         if not can_mask():
-            raise ValueError("纯黑防窥需要登录 Biri 会话")
+            raise ValueError("请先安装 Niri 防窥补丁并重新登录")
         if action == "privacy-preview":
             if requested() != "off" or Connections().query()[2]:
                 raise ValueError("请先结束共享和防窥再预览")
@@ -445,8 +512,17 @@ def control(action):
 if __name__ == "__main__":
     os.umask(0o077)
     action, = sys.argv[1:]
-    if action == "worker":
-        worker()
+    if action.startswith("release-") and local_control():
+        _, owner, epoch = action.split("-")
+        target = int(owner), int(epoch), True
+        if Connections().query() == target:
+            disconnect_failed_session(target)
+    elif action == "worker":
+        try:
+            worker()
+        finally:
+            if local_control():
+                publish()
     elif action == "supported":
         sys.exit(0 if compositor() else 1)
     elif action == "cleanup":

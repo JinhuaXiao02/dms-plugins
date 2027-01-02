@@ -1,8 +1,8 @@
 {
     "id": "remoteDesktop",
     "name": "远程桌面",
-    "description": "管理 Lamco RDP，支持主动断开、结束后自动锁屏和 Biri 纯黑防窥。",
-    "version": "1.3.0",
+    "description": "管理 Lamco RDP，支持主动断开、结束后自动锁屏和 可选的 Niri 关屏防窥和本机输入保护。",
+    "version": "1.4.0",
     "author": "JinhuaXiao02",
     "icon": "desktop_windows",
     "type": "widget",

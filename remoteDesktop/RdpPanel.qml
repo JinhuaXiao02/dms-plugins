@@ -53,9 +53,10 @@ Column {
         width: parent.width
         iconName: "privacy_tip"
         text: "远程防窥 · 实验"
-        description: !root.info.privacy?.ready ? "可选功能，需安装 Biri 并重新登录"
-                   : root.info.privacy?.mode === "preview" ? "纯黑预览中，5 秒后恢复"
+        description: !root.info.privacy?.ready ? "可选功能，需安装 Niri 防窥补丁并重新登录"
+                   : root.info.privacy?.mode === "preview" ? "防窥预览中，5 秒后恢复"
                    : root.info.privacy?.mode === "temporary" ? "仅遮挡本次连接，断开后恢复原设置"
+                   : root.info.privacy?.localControl && root.info.privacy?.mode === "watch" ? (root.info.privacy?.masked ? "已请求关屏和本机输入保护" : "远程登录后关屏并暂停本机键鼠")
                    : root.info.privacy?.masked ? "本机纯黑遮挡中"
                    : root.info.privacy?.mode === "watch" ? "连接后本机显示纯黑，远端正常操作"
                    : "只对本次登录有效，默认关闭"
@@ -70,7 +71,9 @@ Column {
         StyledText {
             width: parent.width - preview.width - parent.spacing
             anchors.verticalCenter: parent.verticalCenter
-            text: root.info.privacy?.error || "Ctrl+Alt+Esc 只断开当前连接，保留远程监听。黑屏不禁用键鼠或截图。"
+            text: root.info.privacy?.error || (root.info.privacy?.localControl
+                ? "本次登录有效。防窥时暂停本机键鼠和触控板。按 Ctrl+Alt+Esc 恢复输入并断开当前连接，保留监听。"
+                : "Ctrl+Alt+Esc 只断开当前连接，保留远程监听。")
             color: root.info.privacy?.error ? Theme.error : Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeSmall
             wrapMode: Text.WordWrap
@@ -83,7 +86,7 @@ Column {
             iconColor: Theme.primary
             iconSize: Theme.iconSizeSmall
             buttonSize: Theme.buttonHeightXS
-            tooltipText: "本机纯黑预览 5 秒，不触发锁屏"
+            tooltipText: "本机防窥预览 5 秒，不触发锁屏"
             enabled: root.usable && root.info.privacy?.mode === "off" && !root.info.privacy?.masked && !RdpService.sharing
             onClicked: RdpService.request("privacy-preview")
         }
