@@ -2,17 +2,18 @@
 
 独立社区项目，面向 Niri 和 DMS。与上游官方及其他同名项目无隶属关系。详见[第三方来源及许可范围](NOTICE.md)。
 
-本仓库维护三个独立的 Dux Modular Shell 插件，使用 DMS 的多插件仓库布局。适用于 DMS 2.2 系列。
+本仓库维护四个独立的 Dux Modular Shell 插件，使用 DMS 的多插件仓库布局。适用于 DMS 2.2 系列。
 
 | 插件 | 入口 | 说明 |
 | --- | --- | --- |
 | [显示器切换](displayOutput) | 顶栏 | 在 Niri 或 Hyprland 中切换显示输出，调整布局、刷新率、缩放和亮度 |
 | [远程桌面](remoteDesktop) | 顶栏、控制中心 | 一键断开、自动锁屏、鼠标适配、可选纯黑防窥和服务管理 |
 | [NiriFlow 搜索](flowSearch) | 独立窗口、DMS 启动器和顶栏 | Ctrl+空格混搜、隐藏项名称、文档、拼音、命令和快捷操作 |
+| [NiriFlow 更新](flowUpdate) | DMS 插件设置 | 检查与更新项目和已安装的远程组件，系统包单独确认 |
 
 ## 安装
 
-[NiriFlow](https://github.com/JinhuaXiao02/niriflow) 完整安装和仅配置安装都会部署三个插件。只需要插件时，在 NiriFlow 主项目目录中运行：
+[NiriFlow](https://github.com/JinhuaXiao02/niriflow) 完整安装和仅配置安装都会部署四个插件。只需要插件时，在 NiriFlow 主项目目录中运行：
 
 ```bash
 ./install.sh --plugins-only

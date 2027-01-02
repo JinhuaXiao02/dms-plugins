@@ -3,10 +3,12 @@
 set -eu
 base="$HOME/.local/lib/niriflow/rdp-privacy"
 pending="$base/login-pending"
+binary="$base/niri"
+if [ -f "$base/.alternate" ]; then binary="$base/niri.alt"; fi
 # A failed Type=notify startup must not trap the next login. Validate the
 # current KDL on every login, including after distro or DMS updates.
-if [ -e "$pending" ] || ! "$base/niri" validate -c "$base/session.kdl" ||
-   ! "$base/niri" validate -c "$base/privacy.kdl"; then
+if [ -e "$pending" ] || ! "$binary" validate -c "$base/session.kdl" ||
+   ! "$binary" validate -c "$base/privacy.kdl"; then
     echo "NiriFlow: Biri unavailable. Falling back to system Niri; privacy disabled." >&2
     exec /usr/bin/niri --session
 fi
@@ -14,4 +16,4 @@ umask 077
 printf '%s\n' 'include "session.kdl"' > "$base/active.kdl.new"
 mv -T "$base/active.kdl.new" "$base/active.kdl"
 touch "$pending"
-exec "$base/niri" --session --config "$base/active.kdl"
+exec "$binary" --session --config "$base/active.kdl"

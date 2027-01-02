@@ -11,7 +11,7 @@ formatter = shutil.which("qmlformat") or next((p for p in (
 ) if os.access(p, os.X_OK)), None)
 if not formatter:
     raise SystemExit("Install Qt 6 qmlformat first")
-for name in ("displayOutput", "remoteDesktop", "flowSearch"):
+for name in ("displayOutput", "remoteDesktop", "flowSearch", "flowUpdate"):
     folder = root / name
     manifest = json.loads((folder / "plugin.json").read_text())
     if manifest["id"] != name:

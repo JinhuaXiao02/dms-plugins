@@ -1,0 +1,14 @@
+{
+    "id": "flowUpdate",
+    "name": "NiriFlow 更新",
+    "description": "检查并更新项目、插件和已安装的远程组件。系统软件包单独确认。",
+    "version": "1.0.0",
+    "author": "NiriFlow contributors",
+    "type": "daemon",
+    "component": "./Entry.qml",
+    "settings": "./Settings.qml",
+    "icon": "system_update_alt",
+    "capabilities": ["daemon"],
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process", "settings_read", "settings_write"]
+}

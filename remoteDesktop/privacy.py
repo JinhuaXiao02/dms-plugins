@@ -10,7 +10,19 @@ import tempfile
 import time
 
 ROOT = Path.home() / ".local/lib/niriflow/rdp-privacy"
-BINARY = ROOT / "niri"
+def session_binary():
+    # A running session may still use the old slot after a staged update.
+    match = re.search(r"\.(\d+)\.sock$", os.environ.get("NIRI_SOCKET", ""))
+    if match:
+        try:
+            if (ROOT / "niri.alt").samefile(f"/proc/{match[1]}/exe"):
+                return ROOT / "niri.alt"
+        except OSError:
+            pass
+    return ROOT / "niri"
+
+
+BINARY = session_binary()
 SESSION = ROOT / "session.kdl"
 MASK = ROOT / "privacy.kdl"
 ACTIVE = ROOT / "active.kdl"
