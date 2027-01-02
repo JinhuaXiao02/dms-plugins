@@ -18,6 +18,23 @@ PluginSettings {
         property var project: ({})
         property var system: ({})
         property var result: ({})
+        property var health: ({})
+        property var confirmPlan: ({})
+        property bool canUndo: false
+        property bool checkedUpstream: false
+        function stamp(seconds) {
+            return seconds ? Qt.formatDateTime(new Date(seconds * 1000), "MM-dd hh:mm") : "";
+        }
+        function localBuild(key) {
+            const value = health.builds?.[key];
+            return value === true ? "通过" : value === false ? "失败" : "未测试";
+        }
+        function refreshIfNeeded() {
+            if (checkedUpstream || busy) return;
+            checkedUpstream = true;
+            if (!health.time || Date.now() / 1000 - health.time > 21600)
+                run("compatibility");
+        }
         property string action: ""
         property string target: ""
         property string error: ""
@@ -37,15 +54,16 @@ PluginSettings {
         function run(operation, kind = "", token = "") {
             if (action || task.running || (result.busy && operation !== "progress"))
                 return;
-            error = "";
+            if (operation !== "compatibility") error = "";
             action = operation;
             target = kind;
             let args = ["/usr/bin/env", command, "update-center", operation];
             if (kind) args.push(kind);
             if (token) args.push(token);
+            if (operation !== "progress") confirmPlan = {};
             if (operation === "check") {
                 if (kind === "project") project = {};
-                else system = {};
+                else if (kind === "system") system = {};
             }
             task.command = args;
             task.running = true;
@@ -66,17 +84,22 @@ PluginSettings {
             if (response.error) {
                 error = response.error;
                 if (op === "progress") result = {};
+                if (kind === "project") Qt.callLater(refreshIfNeeded);
                 return;
             }
             if (response.current) current = response.current;
             if (response.result) result = response.result;
+            if (response.health) health = response.health;
+            if (response.canUndo !== undefined) canUndo = response.canUndo;
             if (op === "start") {
                 result = {busy: true, message: "正在启动更新…"};
                 project = {};
                 system = {};
             } else if (op === "check") {
                 if (kind === "project") project = response;
-                else system = response;
+                else if (kind === "system") system = response;
+                else confirmPlan = response;
+                if (kind === "project") Qt.callLater(refreshIfNeeded);
             }
             if (result.busy) poll.restart();
             else if (op === "status") Qt.callLater(() => panel.run("check", "project"));
@@ -211,6 +234,129 @@ PluginSettings {
             text: panel.error || panel.result.error || panel.result.message || ""
             color: panel.error || panel.result.error ? Theme.error : Theme.primary
         }
+
+        Group {
+            id: compatibilityBox
+            Heading { text: "版本兼容性" }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 4
+                columnSpacing: Theme.spacingS
+                rowSpacing: Theme.spacingS
+                component Cell: Text {
+                    Layout.fillWidth: true
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceTextMedium
+                    wrapMode: Text.WrapAnywhere
+                    textFormat: Text.PlainText
+                }
+                Cell { text: "组件" }
+                Cell { text: "已安装" }
+                Cell { text: "上游最新" }
+                Cell { text: "兼容状态" }
+                Repeater {
+                    model: (panel.health.rows || []).length * 4
+                    delegate: Cell {
+                        required property int index
+                        readonly property var row: panel.health.rows[Math.floor(index / 4)]
+                        readonly property int field: index % 4
+                        text: row ? [row.name, row.installed, row.latest, row.status][field] : ""
+                        color: field === 3 ? (row?.ok ? Theme.primary : Theme.error) : Theme.surfaceText
+                    }
+                }
+            }
+            Caption {
+                text: (panel.health.time ? panel.stamp(panel.health.time) + " 查询过上游。 " : "")
+                    + "Niri 和 DMS 按组合验证。上游版本仅供参考，系统更新以软件源为准。"
+                    + (panel.health.time && (panel.health.rows || []).some(r => r.latest === "—") ? "部分版本未能读取。" : "")
+            }
+            DButton {
+                text: panel.action === "compatibility" ? "正在查询…" : "刷新兼容性"
+                variant: "tonal"
+                enabled: !panel.busy
+                onClicked: panel.run("compatibility")
+            }
+        }
+
+        Group {
+            Heading { text: "补丁构建测试" }
+            Version {
+                label: "云端自动测试 · 当前提交"
+                value: ({"pass": "通过", "fail": "失败", "running": "测试中", "missing": "暂无记录",
+                         "incomplete": "未完成"})[panel.health.ci] || "未获取"
+            }
+            Version { label: "本机 · Niri 防窥"; value: panel.localBuild("niri") }
+            Version { label: "本机 · Lamco"; value: panel.localBuild("lamco") }
+            Caption {
+                text: (panel.health.built ? "本机测试时间 " + panel.stamp(panel.health.built) + "。 " : "")
+                    + "云端在推送后和每周自动验证锁定版本。构建通过不代表已验证新版或实体屏幕。"
+            }
+            DButton {
+                text: "在本机测试补丁"
+                variant: "tonal"
+                enabled: !panel.busy
+                onClicked: panel.run("check", "build")
+            }
+        }
+
+        ConfirmBox { visible: panel.confirmPlan.kind === "build" }
+
+        Group {
+            Heading { text: "回退与恢复" }
+            Caption {
+                text: (panel.canUndo ? "可以撤销最近一次通过此页面执行的项目更新。" : "暂无项目恢复点。下次更新项目前会自动备份。")
+                    + "不降级系统包、驱动或内核。"
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: childrenRect.height
+                spacing: Theme.spacingS
+                DButton {
+                    text: "撤销上次项目更新"
+                    enabled: !panel.busy && panel.canUndo
+                    variant: "tonal"
+                    onClicked: panel.run("check", "rollback")
+                }
+                DButton {
+                    text: "切回官方 Niri"
+                    visible: !!(panel.current.dpms || panel.current.biri)
+                    enabled: !panel.busy
+                    variant: "tonal"
+                    onClicked: panel.run("check", "stock")
+                }
+            }
+        }
+
+        component ConfirmBox: Group {
+            id: confirmation
+            readonly property string kind: panel.confirmPlan.kind || ""
+            readonly property var plan: panel.confirmPlan.plan || ({})
+            Heading {
+                text: confirmation.kind === "build" ? "确认本机测试"
+                    : confirmation.kind === "stock" ? "确认切换合成器" : "确认撤销更新"
+            }
+            Caption {
+                text: (confirmation.plan.actions || []).join(" · ") + "\n"
+                    + (confirmation.kind === "build" ? "临时构建需要联网、编译工具和数 GB 空间，不安装或启动服务。"
+                        : confirmation.kind === "stock" ? "保留插件、Lamco 和个人设置。当前桌面不变。"
+                        : "恢复至 " + (confirmation.plan.target || "").slice(0, 8) + "（" + panel.stamp(confirmation.plan.time)
+                          + "）。后续修改冲突时停止，桌面组件重新登录生效。")
+            }
+            RowLayout {
+                DButton {
+                    text: confirmation.kind === "build" ? "开始测试" : "确认回退"
+                    enabled: !panel.busy
+                    onClicked: panel.run("start", confirmation.kind, panel.confirmPlan.token)
+                }
+                DButton {
+                    text: "取消"
+                    variant: "tonal"
+                    onClicked: panel.confirmPlan = {}
+                }
+            }
+        }
+
+        ConfirmBox { visible: ["rollback", "stock"].includes(panel.confirmPlan.kind) }
 
         Group {
             id: pkgBox

@@ -1,8 +1,8 @@
 {
     "id": "flowUpdate",
     "name": "NiriFlow 更新",
-    "description": "检查并更新项目、插件和已安装的远程组件。系统软件包单独确认。",
-    "version": "1.0.1",
+    "description": "检查版本兼容性和补丁构建，更新或回退项目。系统软件包单独确认。",
+    "version": "1.1.0",
     "author": "NiriFlow contributors",
     "type": "daemon",
     "component": "./Entry.qml",
